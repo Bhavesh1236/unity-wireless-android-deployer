@@ -1,0 +1,19 @@
+{
+  "name": "com.bhavesh.wirelessdeployer",
+  "version": "1.0.0",
+  "displayName": "Universal Wireless Android Deployer",
+  "description": "Universal Wireless Android Deployment System for Unity. Provides one-click wireless ADB pairing, Wi-Fi deployment, automatic building, installing, and launching on Android devices.",
+  "unity": "2021.1",
+  "keywords": [
+    "android",
+    "deployer",
+    "wireless",
+    "adb",
+    "apk",
+    "build"
+  ],
+  "author": {
+    "name": "Bhavesh",
+    "url": "https://github.com/Bhavesh1236"
+  }
+}
