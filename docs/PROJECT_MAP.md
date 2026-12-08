@@ -9,7 +9,7 @@ This repository provides an automated build, wireless ADB pairing, and instant d
 ## Directory Hierarchy & Modules
 
 ```text
-D:\MCP\Unity Build APK\
+unity-wireless-android-deployer\
 ├── Editor/                                      # Unity Editor Extension & Assembly
 │   ├── UniversalWirelessAndroidDeployer.cs     # Main EditorWindow GUI & batchmode build engine
 │   ├── UniversalWirelessAndroidDeployer.cs.meta

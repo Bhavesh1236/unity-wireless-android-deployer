@@ -48,14 +48,6 @@ function Find-AdbExecutable {
     $localAdb = Join-Path $PSScriptRoot "adb.exe"
     if (Test-Path $localAdb) { return (Resolve-Path $localAdb).Path }
 
-    if (Test-Path "D:\MCP\Unity Build APK\PlatformTools~\adb.exe") {
-        return "D:\MCP\Unity Build APK\PlatformTools~\adb.exe"
-    }
-
-    if (Test-Path "D:\MCP\Unity Build APK\adb.exe") {
-        return "D:\MCP\Unity Build APK\adb.exe"
-    }
-
     $envSdk = $env:ANDROID_HOME, $env:ANDROID_SDK_ROOT | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
     foreach ($sdk in $envSdk) {
         $candidate = Join-Path $sdk "platform-tools\adb.exe"
@@ -131,7 +123,7 @@ function Invoke-PairDevice {
     param([string]$Ip, [int]$PairPort)
 
     while ([string]::IsNullOrWhiteSpace($Ip)) {
-        $Ip = Read-Host "Enter Android Device IP (e.g. 192.168.1.8)"
+        $Ip = Read-Host "Enter Android Device IP (e.g. 192.168.1.50)"
     }
     while ($PairPort -le 0 -or $PairPort -gt 65535) {
         $portInput = Read-Host "Enter 5-digit Pairing Port (from 'Pair device with pairing code')"
@@ -166,7 +158,7 @@ function Invoke-ConnectDevice {
     param([string]$Ip, [int]$ConnectPort)
 
     while ([string]::IsNullOrWhiteSpace($Ip)) {
-        $Ip = Read-Host "Enter Android Device IP (e.g. 192.168.1.8)"
+        $Ip = Read-Host "Enter Android Device IP (e.g. 192.168.1.50)"
     }
     if ($ConnectPort -le 0) {
         $portInput = Read-Host "Enter Connection Port (default 5555, or port shown under 'IP address & Port')"

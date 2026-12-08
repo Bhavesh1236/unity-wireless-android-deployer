@@ -14,8 +14,8 @@ function resolvePluginRoot(extensionPath: string): string {
   const candidates = [
     extensionPath,
     path.resolve(extensionPath, '..'),
-    'D:\\MCP\\Unity Build APK',
-  ];
+    process.env.UWD_PLUGIN_ROOT,
+  ].filter((c): c is string => Boolean(c));
   for (const cand of candidates) {
     if (fs.existsSync(path.join(cand, 'PlatformTools~', 'adb.exe'))) {
       return cand;
@@ -28,8 +28,8 @@ function loadAppHtml(extensionPath: string): string {
   const candidates = [
     path.join(extensionPath, 'media', 'app.html'),
     path.resolve(extensionPath, '..', 'mcp-server', 'dist', 'ui', 'app.html'),
-    'D:\\MCP\\Unity Build APK\\mcp-server\\dist\\ui\\app.html',
-  ];
+    process.env.UWD_APP_HTML,
+  ].filter((c): c is string => Boolean(c));
 
   for (const cand of candidates) {
     if (fs.existsSync(cand)) {

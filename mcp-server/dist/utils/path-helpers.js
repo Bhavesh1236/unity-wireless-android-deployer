@@ -19,7 +19,7 @@ export function sanitizeProductName(name, fallback = 'App') {
 }
 /**
  * Resolves a build output path cleanly.
- * If the caller passes a directory path (e.g. "D:\\Build\\Local Share") or a path
+ * If the caller passes a directory path (e.g. "D:\\Build\\MyApp") or a path
  * without an .apk/.aab extension, appends `<safeProductName>.<extension>`.
  */
 export function resolveBuildOutputPath(rawOutputPath, defaultDir, productName, extension) {

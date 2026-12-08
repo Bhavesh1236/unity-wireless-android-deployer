@@ -29,7 +29,7 @@ param(
 )
 
 # -----------------------------------------------------------------------------
-# 1. Locate ADB and AAPT Tools (Prioritizes D:\MCP\Unity Build APK root)
+# 1. Locate ADB and AAPT Tools (Prioritizes bundled PlatformTools~)
 # -----------------------------------------------------------------------------
 function Find-AdbExecutable {
     param([string]$CustomPath)
@@ -43,14 +43,6 @@ function Find-AdbExecutable {
 
     $localAdb = Join-Path $PSScriptRoot "adb.exe"
     if (Test-Path $localAdb) { return (Resolve-Path $localAdb).Path }
-
-    if (Test-Path "D:\MCP\Unity Build APK\PlatformTools~\adb.exe") {
-        return "D:\MCP\Unity Build APK\PlatformTools~\adb.exe"
-    }
-
-    if (Test-Path "D:\MCP\Unity Build APK\adb.exe") {
-        return "D:\MCP\Unity Build APK\adb.exe"
-    }
 
     $subfolderAdb = Join-Path $PSScriptRoot "platform-tools-latest-windows\adb.exe"
     if (Test-Path $subfolderAdb) { return (Resolve-Path $subfolderAdb).Path }

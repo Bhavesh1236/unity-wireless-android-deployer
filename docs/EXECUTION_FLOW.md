@@ -99,7 +99,7 @@ sequenceDiagram
     Installer->>Installer: Check TargetProj/Assets existence
     Installer->>TargetProj: Read Packages/manifest.json
     Installer->>TargetProj: Check & remove legacy Assets/Editor/UniversalWirelessAndroidDeployer.cs
-    Installer->>TargetProj: Add "com.universal.wireless-android-deployer": "file:D:/MCP/Unity Build APK"
+    Installer->>TargetProj: Add "com.universal.wireless-android-deployer": "file:/path/to/unity-wireless-android-deployer"
     TargetProj-->>Installer: File updated (UTF-8)
     UnityEditor->>TargetProj: Detects manifest change, resolves UPM package
     UnityEditor-->>User: Menu item available: Tools -> Universal Wireless Android Deployer

@@ -88,10 +88,13 @@ export class AdbService {
         if (fs.existsSync(rootAdb)) {
             return setDetected(rootAdb, 'Plugin Root');
         }
-        // 3. Source repository fallback D:\MCP\Unity Build APK\PlatformTools~\adb.exe
-        const fixedPath = path.join('D:\\MCP\\Unity Build APK', 'PlatformTools~', exeName);
-        if (fs.existsSync(fixedPath)) {
-            return setDetected(fixedPath, 'Workspace PlatformTools~');
+        // 3. Optional environment override UWD_PLUGIN_ROOT/PlatformTools~/adb.exe
+        const envPluginRoot = process.env.UWD_PLUGIN_ROOT;
+        if (envPluginRoot) {
+            const envCandidate = path.join(envPluginRoot, 'PlatformTools~', exeName);
+            if (fs.existsSync(envCandidate)) {
+                return setDetected(envCandidate, 'UWD_PLUGIN_ROOT PlatformTools~');
+            }
         }
         // 4. ANDROID_HOME / ANDROID_SDK_ROOT
         const envSdks = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT].filter(Boolean);

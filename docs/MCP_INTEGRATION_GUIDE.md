@@ -9,11 +9,11 @@ This guide explains how to connect and use this Model Context Protocol (MCP) ser
 
 The MCP server is located at:
 ```text
-D:\MCP\Unity Build APK\mcp-server\dist\index.js
+<path-to-unity-wireless-android-deployer>\mcp-server\dist\index.js
 ```
 Executable launcher scripts:
-- `D:\MCP\Unity Build APK\unity-mcp-server.cmd`
-- `D:\MCP\Unity Build APK\unity-mcp-server.bat`
+- `<path-to-unity-wireless-android-deployer>\unity-mcp-server.cmd`
+- `<path-to-unity-wireless-android-deployer>\unity-mcp-server.bat`
 
 ---
 
@@ -30,7 +30,7 @@ Add the following entry under `"mcpServers"`:
     "unity-android-deployer": {
       "command": "node",
       "args": [
-        "D:/MCP/Unity Build APK/mcp-server/dist/index.js"
+        "<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"
       ]
     }
   }
@@ -51,7 +51,7 @@ Add the server to your `claude_desktop_config.json`:
     "unity-android-deployer": {
       "command": "node",
       "args": [
-        "D:/MCP/Unity Build APK/mcp-server/dist/index.js"
+        "<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"
       ]
     }
   }
@@ -73,7 +73,7 @@ Inside any project repository, create or edit `.cursor/mcp.json`:
     "unity-android-deployer": {
       "command": "node",
       "args": [
-        "D:/MCP/Unity Build APK/mcp-server/dist/index.js"
+        "<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"
       ]
     }
   }
@@ -86,7 +86,7 @@ Inside any project repository, create or edit `.cursor/mcp.json`:
 3. Click **Add New MCP Server**:
    - **Name:** `unity-android-deployer`
    - **Type:** `command`
-   - **Command:** `node "D:/MCP/Unity Build APK/mcp-server/dist/index.js"`
+   - **Command:** `node "<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"`
 
 ---
 
@@ -101,7 +101,7 @@ Open `settings.json` or access the MCP Servers tab in the Cline sidebar, and add
     "unity-android-deployer": {
       "command": "node",
       "args": [
-        "D:/MCP/Unity Build APK/mcp-server/dist/index.js"
+        "<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"
       ]
     }
   }
@@ -118,7 +118,7 @@ In `~/.continue/config.json`:
       {
         "name": "unity-android-deployer",
         "command": "node",
-        "args": ["D:/MCP/Unity Build APK/mcp-server/dist/index.js"]
+        "args": ["<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"]
       }
     ]
   }
@@ -139,7 +139,7 @@ Add:
     "unity-android-deployer": {
       "command": "node",
       "args": [
-        "D:/MCP/Unity Build APK/mcp-server/dist/index.js"
+        "<path-to-unity-wireless-android-deployer>/mcp-server/dist/index.js"
       ]
     }
   }

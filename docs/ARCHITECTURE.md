@@ -77,7 +77,7 @@ graph TD
    By bundling `PlatformTools~/adb.exe` and maintaining an ADB Discovery priority chain (Custom Path -> Bundled -> Script Local -> `ANDROID_HOME` -> `LOCALAPPDATA` -> Unity Editor Internal SDK -> System `PATH`), the system guarantees out-of-the-box operation on any machine.
 
 3. **Non-Destructive Package Injection:**
-   Integration into external Unity projects is accomplished via standard Unity Package Manager (UPM) local file references (`file:D:/MCP/Unity Build APK`) in `Packages/manifest.json`. It does not overwrite user source assets and cleanly uninstalls whenever required.
+   Integration into external Unity projects is accomplished via standard Unity Package Manager (UPM) local file references (`file:/path/to/unity-wireless-android-deployer`) in `Packages/manifest.json`. It does not overwrite user source assets and cleanly uninstalls whenever required.
 
 4. **Safety & Concurrency Checks:**
    Before invoking Unity headless batchmode builds, the system inspects `Temp/UnityLockfile` to prevent corrupting active Editor sessions or failing due to file lock collisions.
