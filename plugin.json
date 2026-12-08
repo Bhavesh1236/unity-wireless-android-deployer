@@ -1,0 +1,16 @@
+{
+  "name": "unity-wireless-deployer",
+  "displayName": "Universal Wireless Android Deployer",
+  "version": "1.0.0",
+  "description": "Universal Wireless Android Deployment & Headless Build System for Unity, Android Studio (Gradle), Capacitor, and Flutter apps. 1-click USB-to-wireless switching, ADB pairing, headless building, APK deployment, and logcat analysis.",
+  "author": {
+    "name": "Bhavesh"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "List connected Android devices and check battery and status.",
+    "Convert connected USB phone to wireless Wi-Fi mode.",
+    "Build and wirelessly deploy Android or Unity APK to Android device."
+  ]
+}
+

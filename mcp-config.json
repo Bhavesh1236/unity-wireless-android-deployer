@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "unity-android-deployer": {
+      "command": "node",
+      "args": ["D:/MCP/Unity Build APK/mcp-server/dist/index.js"]
+    }
+  }
+}
+

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Wireless Android Deployer</title>
+  <!--INLINE_STYLES-->
+</head>
+<body>
+  <div class="unity-window">
+    <!-- Unity Docked EditorWindow Tab Bar -->
+    <div class="unity-tabbar">
+      <div class="unity-tab active">
+        <svg class="tab-icon" viewBox="0 0 128 128" aria-hidden="true">
+          <rect width="128" height="128" rx="28" fill="#1E232A" stroke="#303846" stroke-width="3"/>
+          <g transform="translate(64, 46) scale(0.85)">
+            <path d="M0 -24 L22 -11 L0 2 L-22 -11 Z" fill="#00D2FF" opacity="0.92"/>
+            <path d="M-22 -11 L0 2 L0 26 L-22 13 Z" fill="#00D2FF" opacity="0.62"/>
+            <path d="M0 2 L22 -11 L22 13 L0 26 Z" fill="#00D2FF" opacity="0.78"/>
+          </g>
+          <g fill="none" stroke="#00D2FF" stroke-linecap="round" stroke-width="4.5">
+            <path d="M38 78 A36 36 0 0 1 90 78" opacity="0.45"/>
+            <path d="M46 88 A25 25 0 0 1 82 88" opacity="0.72"/>
+            <path d="M54 98 A14 14 0 0 1 74 98" opacity="0.95"/>
+          </g>
+          <circle cx="64" cy="106" r="4.5" fill="#3DDC84"/>
+        </svg>
+        <span>Wireless Android Deployer</span>
+      </div>
+      <div class="unity-toolbar-right">
+        <span id="hostModeBadge" class="toolbar-chip" title="Connection Transport">Connecting...</span>
+        <button id="btnAttachContext" class="toolbar-btn hidden" type="button" title="Attach current device, project & log state to chat prompt">Attach Context</button>
+        <button id="btnRefreshAll" class="toolbar-btn" type="button" title="Refresh environment, projects, and devices">↻ Refresh</button>
+      </div>
+    </div>
+
+    <!-- Scrollable Unity Inspector / EditorWindow Body -->
+    <div class="unity-scroll" id="windowScroll">
+      <!-- Unity Header HelpBox + Universal Project Switcher -->
+      <div class="unity-helpbox header-box">
+        <div class="header-title">Universal Wireless Android Deployer</div>
+        <div id="headerSubtitle" class="header-subtitle">Project: Detecting... | Unity -</div>
+
+        <div class="project-switcher">
+          <div class="field-row">
+            <label class="field-label" for="projectSelect">Project:</label>
+            <select id="projectSelect" class="unity-input">
+              <option value="">(Loading Unity &amp; Android projects...)</option>
+            </select>
+            <button id="btnScanProjects" class="unity-btn compact" type="button" title="Rescan Unity Hub &amp; Android projects">Scan</button>
+          </div>
+          <div class="field-row">
+            <label class="field-label" for="customProjectPath">Project Path:</label>
+            <input id="customProjectPath" class="unity-input" type="text" placeholder="D:\UnityProject\MyGame or D:\android\MyApp" />
+            <button id="btnInspectProject" class="unity-btn compact btn-primary" type="button">Inspect</button>
+            <button id="btnLinkUpm" class="unity-btn compact" type="button" title="Install UPM package into Unity Packages/manifest.json">Link UPM</button>
+          </div>
+          <div id="targetSubprojectRow" class="field-row hidden">
+            <label class="field-label" for="targetSubprojectSelect">Android Target:</label>
+            <select id="targetSubprojectSelect" class="unity-input"></select>
+          </div>
+          <div id="projectMetaBar" class="meta-strip hidden">
+            <span id="metaScenes" class="meta-item">Scenes: 0</span>
+            <span id="metaApkStatus" class="meta-item">APK: Checking...</span>
+            <span class="meta-spacer"></span>
+            <span id="lockBadge" class="unity-badge badge-green">Ready</span>
+            <span id="deployerBadge" class="unity-badge badge-blue">-</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="unity-columns">
+        <div class="unity-col">
+          <!-- Section 1: Environment & Platform Tools -->
+          <div class="unity-section" data-section="env">
+            <button class="unity-foldout-hdr" type="button" data-foldout="env">
+              <span class="foldout-arrow">▾</span>
+              <span class="foldout-title">1. Environment &amp; Platform Tools</span>
+              <span id="envQuickStatus" class="unity-badge badge-green">ADB Ready</span>
+            </button>
+            <div class="unity-section-body" id="body-env">
+              <div class="field-row">
+                <label class="field-label" for="sdkRootInput">SDK Root:</label>
+                <input id="sdkRootInput" class="unity-input mono" type="text" placeholder="Auto-detected SDK Root" />
+                <button id="btnApplySdk" class="unity-btn compact" type="button">Apply</button>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="adbPathInput">ADB Path:</label>
+                <input id="adbPathInput" class="unity-input mono" type="text" placeholder="Auto-detected adb.exe" />
+                <button id="btnRedetectAdb" class="unity-btn compact" type="button">Redetect</button>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="unityExeInput">Unity Exe:</label>
+                <input id="unityExeInput" class="unity-input mono" type="text" readonly placeholder="Detecting Unity Hub installations..." />
+              </div>
+              <div id="envSourceCaption" class="mini-caption">Source: Detecting...</div>
+              <div id="envErrorBox" class="unity-alert alert-error hidden">
+                ADB executable was not detected. Ensure Android SDK Platform-Tools are installed or set SDK Root above.
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: Connected Android Devices -->
+          <div class="unity-section" data-section="devices">
+            <div class="unity-foldout-hdr-row">
+              <button class="unity-foldout-hdr flex-1" type="button" data-foldout="devices">
+                <span class="foldout-arrow">▾</span>
+                <span class="foldout-title">2. Connected Android Devices</span>
+              </button>
+              <button id="btnRefreshDevices" class="unity-btn compact" type="button">🔄 Refresh Devices</button>
+            </div>
+            <div class="unity-section-body" id="body-devices">
+              <div id="noDeviceBox" class="unity-alert alert-info">
+                No devices currently connected. Pair or connect via Wi-Fi below.
+              </div>
+              <div id="deviceListArea" class="hidden">
+                <div class="field-row">
+                  <label class="field-label" for="deviceSelect">Target Device:</label>
+                  <select id="deviceSelect" class="unity-input"></select>
+                </div>
+                <div id="deviceDetails" class="mini-caption"></div>
+                <div class="btn-row">
+                  <button id="btnDisconnectDevice" class="unity-btn btn-danger compact hidden" type="button">🔌 Disconnect Device</button>
+                  <button id="btnReconnectDevice" class="unity-btn compact hidden" type="button">🔄 Reconnect</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: Wireless Debugging Connection -->
+          <div class="unity-section" data-section="wireless">
+            <button class="unity-foldout-hdr" type="button" data-foldout="wireless">
+              <span class="foldout-arrow">▾</span>
+              <span class="foldout-title">3. Wireless Debugging Connection</span>
+            </button>
+            <div class="unity-section-body" id="body-wireless">
+              <!-- Method 1 -->
+              <div class="unity-subbox">
+                <div class="subbox-title">⚡ Method 1: Instant 1-Click Wireless (Plug USB for 3 sec, then unplug)</div>
+                <div class="mini-caption">Plug your phone in via USB for 3 seconds, click this button, then unplug the cable!</div>
+                <button id="btnUsbToWifi" class="unity-btn btn-success full-width tall" type="button">
+                  ⚡ Convert Connected USB Phone to Wireless (Port 5555)
+                </button>
+              </div>
+
+              <!-- Method 2 -->
+              <div class="unity-subbox">
+                <div class="subbox-title">🔢 Method 2: Pair with 6-Digit Code (Pure Wi-Fi, No USB needed)</div>
+                <div class="mini-caption">On Phone: Settings → Developer options → Wireless debugging → Pair device with pairing code</div>
+                <div class="inline-fields">
+                  <div class="inline-field flex-2">
+                    <label class="sub-label" for="pairIp">Device IP:</label>
+                    <input id="pairIp" class="unity-input" type="text" placeholder="192.168.1.8" />
+                  </div>
+                  <div class="inline-field flex-1">
+                    <label class="sub-label" for="pairPort">Pairing Port:</label>
+                    <input id="pairPort" class="unity-input" type="text" placeholder="37482" />
+                  </div>
+                </div>
+                <div class="inline-fields">
+                  <div class="inline-field flex-2">
+                    <label class="sub-label" for="pairPin">6-digit Code:</label>
+                    <input id="pairPin" class="unity-input" type="password" placeholder="123456" autocomplete="off" />
+                  </div>
+                  <div class="inline-action">
+                    <button id="btnPair" class="unity-btn btn-primary" type="button">Pair Device</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Connect -->
+              <div class="unity-subbox mb-0">
+                <div class="subbox-title">🔌 Connect to Paired Device</div>
+                <div class="inline-fields">
+                  <div class="inline-field flex-2">
+                    <label class="sub-label" for="connectIp">Device IP:</label>
+                    <input id="connectIp" class="unity-input" type="text" placeholder="192.168.1.8" />
+                  </div>
+                  <div class="inline-field flex-1">
+                    <label class="sub-label" for="connectPort">Connect Port:</label>
+                    <input id="connectPort" class="unity-input" type="text" value="5555" />
+                  </div>
+                  <div class="inline-action">
+                    <button id="btnConnect" class="unity-btn btn-primary" type="button">Connect Device</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="unity-col">
+          <!-- Section 4: Build & Deployment Operations -->
+          <div class="unity-section" data-section="build">
+            <button class="unity-foldout-hdr" type="button" data-foldout="build">
+              <span class="foldout-arrow">▾</span>
+              <span class="foldout-title">4. Build &amp; Deployment Operations</span>
+            </button>
+            <div class="unity-section-body" id="body-build">
+              <div class="field-row">
+                <label class="field-label" for="outputPath">Build Output:</label>
+                <input id="outputPath" class="unity-input mono" type="text" placeholder="Builds/MyApp.apk or D:\Build\MyApp" />
+                <span id="outputFileBadge" class="unity-badge badge-neutral">Auto</span>
+              </div>
+
+              <div class="toggle-grid">
+                <label id="wrapDevBuild" class="unity-toggle"><input id="chkDevBuild" type="checkbox" /> <span>Development Build</span></label>
+                <label id="wrapDebugging" class="unity-toggle"><input id="chkDebugging" type="checkbox" /> <span>Script Debugging</span></label>
+                <label id="wrapReleaseBuild" class="unity-toggle hidden"><input id="chkReleaseBuild" type="checkbox" /> <span>Release Build (Gradle)</span></label>
+                <label class="unity-toggle"><input id="chkAppBundle" type="checkbox" /> <span>App Bundle (AAB)</span></label>
+                <label class="unity-toggle"><input id="chkAutoInstall" type="checkbox" checked /> <span>Auto-Install after build</span></label>
+                <label class="unity-toggle"><input id="chkAutoLaunch" type="checkbox" checked /> <span>Auto-Launch after install</span></label>
+                <label class="unity-toggle"><input id="chkCleanInstall" type="checkbox" /> <span>Clean Reinstall</span></label>
+              </div>
+
+              <div id="editorOpenAlert" class="unity-alert alert-warn hidden">
+                Unity Editor is currently open for this project (Temp/UnityLockfile). Batchmode builds require closing Unity Editor, or you can deploy an existing APK below.
+              </div>
+
+              <div class="action-rows">
+                <div class="action-row two-col">
+                  <button id="btnBuildOnly" class="unity-btn tall" type="button">🔨 Build APK</button>
+                  <button id="btnBuildAndDeploy" class="unity-btn btn-success tall" type="button">🚀 Build &amp; Run (Wireless)</button>
+                </div>
+                <div class="action-row two-col">
+                  <button id="btnDeployExisting" class="unity-btn btn-primary" type="button">📦 Install Existing APK</button>
+                  <button id="btnUpdateExisting" class="unity-btn" type="button">🔄 Update Existing APK (-r -d)</button>
+                </div>
+                <div class="action-row four-col">
+                  <button id="btnLaunchApp" class="unity-btn" type="button">▶ Launch App</button>
+                  <button id="btnStopApp" class="unity-btn" type="button">⏹ Force Stop</button>
+                  <button id="btnUninstallApp" class="unity-btn btn-danger" type="button">🗑 Uninstall</button>
+                  <button id="btnScreenshot" class="unity-btn" type="button">📸 Screenshot</button>
+                </div>
+              </div>
+
+              <!-- Live Screenshot Preview Box -->
+              <div id="screenshotPreviewBox" class="unity-subbox hidden" style="margin-top: 8px; margin-bottom: 0;">
+                <div class="subbox-hdr-row">
+                  <span id="screenshotTitle" class="subbox-title">📸 Device Screenshot</span>
+                  <button id="btnCloseScreenshot" class="unity-btn compact" type="button">Hide</button>
+                </div>
+                <div class="screenshot-wrap">
+                  <img id="screenshotImg" alt="Device screenshot preview" />
+                </div>
+                <div id="screenshotPathText" class="mini-caption mono"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 5: Activity Log & Device Logcat Console -->
+          <div class="unity-section flex-grow-section" data-section="console">
+            <div class="unity-foldout-hdr-row">
+              <button class="unity-foldout-hdr flex-1" type="button" data-foldout="console">
+                <span class="foldout-arrow">▾</span>
+                <span class="foldout-title">5. Activity Log &amp; Command Output</span>
+              </button>
+              <div class="console-tabs" role="tablist">
+                <button id="tabActivityLog" class="seg-btn active" type="button" role="tab" aria-selected="true">Activity Log</button>
+                <button id="tabDeviceLogcat" class="seg-btn" type="button" role="tab" aria-selected="false">Device Logcat</button>
+              </div>
+              <button id="btnClearConsole" class="unity-btn compact" type="button">Clear</button>
+            </div>
+
+            <div class="unity-section-body console-body" id="body-console">
+              <!-- Logcat Controls (visible when Device Logcat tab is active) -->
+              <div id="logcatToolbar" class="logcat-toolbar hidden">
+                <div class="filter-chips">
+                  <button class="filter-chip active" data-filter="Unity" type="button">Unity</button>
+                  <button class="filter-chip" data-filter="CRASH|FATAL" type="button">Crash</button>
+                  <button class="filter-chip" data-filter="Exception" type="button">Exception</button>
+                  <button class="filter-chip" data-filter="" type="button">All</button>
+                </div>
+                <div class="field-row" style="margin-top: 4px; margin-bottom: 0;">
+                  <input id="logcatFilter" class="unity-input mono" type="text" value="Unity" placeholder="Filter regex (e.g. Unity, Exception)..." />
+                  <button id="btnCaptureLogs" class="unity-btn compact btn-primary" type="button">📋 Capture Logs</button>
+                </div>
+              </div>
+
+              <div id="activityOutput" class="unity-console" aria-live="polite"></div>
+              <div id="logcatOutput" class="unity-console hidden" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Unity Window Status Bar -->
+    <div class="unity-statusbar">
+      <div class="status-left">
+        <span id="statusDot" class="status-dot ready"></span>
+        <span id="statusMessage">Ready</span>
+      </div>
+      <div class="status-right">
+        <span id="statusDeviceChip">No Device</span>
+        <span class="status-sep">|</span>
+        <span id="statusClock">--:--:--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Window Unity Modal Dialog (replaces window.alert / window.confirm) -->
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="unity-modal">
+      <div class="unity-modal-hdr">
+        <span id="modalTitle">Notice</span>
+      </div>
+      <div id="modalBody" class="unity-modal-body"></div>
+      <div class="unity-modal-footer">
+        <button id="modalCancel" class="unity-btn hidden" type="button">Cancel</button>
+        <button id="modalConfirm" class="unity-btn btn-primary" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!--INLINE_SCRIPT-->
+</body>
+</html>
+

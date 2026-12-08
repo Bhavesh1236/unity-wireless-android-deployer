@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -131,15 +132,48 @@ namespace UniversalWirelessDeployment
             _detectedSdkPath = string.Empty;
             _adbPath = string.Empty;
 
-            // 0. Prioritize Dedicated latest platform-tools installed by user
-            string[] preferredTools = new string[]
+            string exeName = Application.platform == RuntimePlatform.WindowsEditor ? "adb.exe" : "adb";
+
+            // 0. Prioritize Dedicated latest platform-tools dynamically resolved from Package or Project
+            var preferredTools = new List<string>();
+
+            // A. Dynamically locate package root via PackageInfo (UPM Package resolution)
+            try
             {
-                @"D:\MCP\Unity Build APK\adb.exe",
-                @"D:\MCP\Unity Build APK\platform-tools-latest-windows\adb.exe",
-                Path.Combine(GetCurrentProjectPath(), "adb.exe"),
-                Path.Combine(GetCurrentProjectPath(), "platform-tools-latest-windows", "adb.exe"),
-                Path.Combine(GetCurrentProjectPath(), "platform-tools", "adb.exe")
-            };
+                var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(UniversalWirelessAndroidDeployer).Assembly);
+                if (packageInfo != null && !string.IsNullOrEmpty(packageInfo.resolvedPath))
+                {
+                    preferredTools.Add(Path.Combine(packageInfo.resolvedPath, "PlatformTools~", exeName));
+                    preferredTools.Add(Path.Combine(packageInfo.resolvedPath, "PlatformTools", exeName));
+                    preferredTools.Add(Path.Combine(packageInfo.resolvedPath, exeName));
+                }
+            }
+            catch { }
+
+            // B. Check standard UPM package directory in active Unity project
+            try
+            {
+                preferredTools.Add(Path.GetFullPath(Path.Combine("Packages", "com.bhavesh.wirelessdeployer", "PlatformTools~", exeName)));
+                preferredTools.Add(Path.GetFullPath(Path.Combine("Packages", "com.bhavesh.wirelessdeployer", exeName)));
+                preferredTools.Add(Path.GetFullPath(Path.Combine("Packages", "com.universal.wireless-android-deployer", "PlatformTools~", exeName)));
+                preferredTools.Add(Path.GetFullPath(Path.Combine("Packages", "com.universal.wireless-android-deployer", exeName)));
+            }
+            catch { }
+
+            // C. Check Project root and subfolders
+            string projectPath = GetCurrentProjectPath();
+            if (!string.IsNullOrEmpty(projectPath))
+            {
+                preferredTools.Add(Path.Combine(projectPath, "PlatformTools~", exeName));
+                preferredTools.Add(Path.Combine(projectPath, "platform-tools-latest-windows", exeName));
+                preferredTools.Add(Path.Combine(projectPath, "platform-tools", exeName));
+                preferredTools.Add(Path.Combine(projectPath, exeName));
+            }
+
+            // D. Fallback to source repository path
+            preferredTools.Add(Path.Combine(@"D:\MCP\Unity Build APK", "PlatformTools~", exeName));
+            preferredTools.Add(Path.Combine(@"D:\MCP\Unity Build APK", exeName));
+            preferredTools.Add(Path.Combine(@"D:\MCP\Unity Build APK", "platform-tools-latest-windows", exeName));
 
             foreach (var tool in preferredTools)
             {
@@ -205,7 +239,6 @@ namespace UniversalWirelessDeployment
             // Find ADB executable if not already set from preferred tools
             if (string.IsNullOrEmpty(_adbPath))
             {
-                string exeName = Application.platform == RuntimePlatform.WindowsEditor ? "adb.exe" : "adb";
                 if (!string.IsNullOrEmpty(_detectedSdkPath))
                 {
                     string candidateAdb = Path.Combine(_detectedSdkPath, "platform-tools", exeName);
@@ -734,10 +767,24 @@ namespace UniversalWirelessDeployment
 
         public bool InstallApk(string targetSerial, string apkPath, bool allowDowngrade)
         {
-            if (!File.Exists(apkPath))
+            if (Directory.Exists(apkPath))
             {
-                AppendLog($"[Error] APK file not found at: {apkPath}");
-                EditorUtility.DisplayDialog("Install Error", $"APK not found at path:\n{apkPath}", "OK");
+                var foundApk = Directory.GetFiles(apkPath, "*.apk", SearchOption.AllDirectories)
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (string.IsNullOrEmpty(foundApk))
+                {
+                    AppendLog($"[Error] '{apkPath}' is a directory with no .apk files.");
+                    EditorUtility.DisplayDialog("Install Error", $"Target path is a folder with no .apk files:\n{apkPath}", "OK");
+                    return false;
+                }
+                apkPath = foundApk;
+            }
+
+            if (!File.Exists(apkPath) || !apkPath.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
+            {
+                AppendLog($"[Error] Valid .apk file not found at: {apkPath}");
+                EditorUtility.DisplayDialog("Install Error", $"Valid .apk file not found at path:\n{apkPath}", "OK");
                 return false;
             }
 
@@ -814,6 +861,15 @@ namespace UniversalWirelessDeployment
                     EditorUtility.DisplayDialog("No Scenes Configured", "Please add and enable at least one scene in File → Build Settings.", "OK");
                     return;
                 }
+            }
+
+            // Normalize folder output path into a concrete .apk / .aab file path
+            string targetExt = _buildAppBundle ? ".aab" : ".apk";
+            if (Directory.Exists(_customApkPath) || _customApkPath.EndsWith("\\") || _customApkPath.EndsWith("/") || string.IsNullOrEmpty(Path.GetExtension(_customApkPath)))
+            {
+                string safeName = Regex.Replace(GetCurrentProductName(), @"[^\w\-]", "");
+                if (string.IsNullOrEmpty(safeName)) safeName = "UnityGame";
+                _customApkPath = Path.Combine(_customApkPath, $"{safeName}{targetExt}");
             }
 
             // Ensure destination directory exists
@@ -1084,5 +1140,6 @@ namespace UniversalWirelessDeployment
 
     }
 }
+#endif
 
 

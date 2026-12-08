@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.9); }
+    }
+    .pulse-online {
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0 text-xs select-none">
+  <div class="py-2 space-y-3 font-sans">
+    
+    <!-- Header Banner -->
+    <div class="flex items-center justify-between pb-2.5 border-b border-[var(--card-border)]">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-sm shadow-sm">
+          📱
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-sm text-[var(--foreground)] tracking-tight">Wireless Android Deployer</span>
+            <span class="px-1.5 py-0.5 text-[10px] rounded font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.0.0</span>
+          </div>
+          <span class="text-[11px] text-[var(--muted-foreground)]">Zero-cable ADB pairing, headless build & wireless run</span>
+        </div>
+      </div>
+      
+      <div class="flex items-center gap-2">
+        <a href="http://localhost:48921" target="_blank" rel="noopener noreferrer" 
+           class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition flex items-center gap-1.5 shadow-sm">
+          <span>Open Web Dashboard</span>
+          <span>↗</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Active Connected Device Card -->
+    <div class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-2.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-online" id="statusDot"></span>
+          <span class="font-medium text-[var(--foreground)] text-[13px]" id="deviceModel">Motorola Edge 60 Fusion</span>
+          <span class="px-1.5 py-0.2 rounded text-[10px] bg-blue-500/10 text-blue-400 border border-blue-500/20" id="deviceTypeBadge">Wi-Fi TCP/IP</span>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+          <span class="flex items-center gap-1 font-mono" id="deviceBattery">🔋 78%</span>
+          <span>•</span>
+          <span class="text-emerald-400 font-medium" id="deviceStatus">Ready</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+        <div class="p-2 rounded bg-[var(--background)]/40 border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)] text-[10px]">Endpoint</div>
+          <div class="font-mono text-[var(--foreground)] font-semibold mt-0.5 truncate" id="deviceEndpoint">192.168.1.8:5555</div>
+        </div>
+        <div class="p-2 rounded bg-[var(--background)]/40 border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)] text-[10px]">Android Version</div>
+          <div class="font-mono text-[var(--foreground)] font-semibold mt-0.5 truncate" id="deviceVersion">Android 17 (API 37)</div>
+        </div>
+        <div class="p-2 rounded bg-[var(--background)]/40 border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)] text-[10px]">Target Workspace</div>
+          <div class="font-mono text-[var(--foreground)] font-semibold mt-0.5 truncate" id="deviceWorkspace" title="Unity Build APK">Unity Build APK (Android)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Action Grid -->
+    <div class="grid grid-cols-4 gap-2">
+      <button onclick="triggerAction('list_devices')" 
+              class="p-2 rounded-md bg-[var(--card)] hover:bg-[var(--background)] border border-[var(--border)] text-left transition group cursor-pointer">
+        <div class="text-base group-hover:scale-110 transition-transform">🔄</div>
+        <div class="font-medium text-[var(--foreground)] mt-1">Refresh Devices</div>
+        <div class="text-[10px] text-[var(--muted-foreground)]">Scan USB / Wi-Fi</div>
+      </button>
+
+      <button onclick="triggerAction('usb_to_wireless')" 
+              class="p-2 rounded-md bg-[var(--card)] hover:bg-[var(--background)] border border-[var(--border)] text-left transition group cursor-pointer">
+        <div class="text-base group-hover:scale-110 transition-transform">⚡</div>
+        <div class="font-medium text-[var(--foreground)] mt-1">1-Click Wi-Fi</div>
+        <div class="text-[10px] text-[var(--muted-foreground)]">USB-to-Wireless</div>
+      </button>
+
+      <button onclick="triggerAction('take_device_screenshot')" 
+              class="p-2 rounded-md bg-[var(--card)] hover:bg-[var(--background)] border border-[var(--border)] text-left transition group cursor-pointer">
+        <div class="text-base group-hover:scale-110 transition-transform">📸</div>
+        <div class="font-medium text-[var(--foreground)] mt-1">Screen Capture</div>
+        <div class="text-[10px] text-[var(--muted-foreground)]">Instant screenshot</div>
+      </button>
+
+      <button onclick="triggerAction('capture_device_logs')" 
+              class="p-2 rounded-md bg-[var(--card)] hover:bg-[var(--background)] border border-[var(--border)] text-left transition group cursor-pointer">
+        <div class="text-base group-hover:scale-110 transition-transform">📜</div>
+        <div class="font-medium text-[var(--foreground)] mt-1">Logcat Stream</div>
+        <div class="text-[10px] text-[var(--muted-foreground)]">Crashes & Logs</div>
+      </button>
+    </div>
+
+    <!-- Status Output Bar -->
+    <div id="statusBox" class="p-2 rounded-md bg-[var(--background)] border border-[var(--card-border)] flex items-center justify-between text-[11px]">
+      <span id="statusText" class="text-[var(--muted-foreground)]">● Deployer service listening on http://localhost:48921</span>
+      <span class="font-mono text-[10px] text-[var(--muted-foreground)]">ADB Port 5555</span>
+    </div>
+
+  </div>
+
+  <script>
+    async function loadDeviceInfo() {
+      try {
+        const resp = await fetch('http://localhost:48921/api/call-tool', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'list_devices', arguments: {} })
+        });
+        const devices = await resp.json();
+        if (Array.isArray(devices) && devices.length > 0) {
+          const dev = devices.find(d => d.isWireless) || devices[0];
+          document.getElementById('deviceModel').textContent = dev.model ? dev.model.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Android Device';
+          document.getElementById('deviceTypeBadge').textContent = dev.isWireless ? 'Wi-Fi TCP/IP' : 'USB Cable';
+          document.getElementById('deviceBattery').textContent = dev.batteryLevel ? `🔋 ${dev.batteryLevel}%` : '🔋 --%';
+          document.getElementById('deviceEndpoint').textContent = dev.serial;
+          document.getElementById('deviceVersion').textContent = `Android ${dev.androidVersion || '17'} (API ${dev.apiLevel || '37'})`;
+        }
+      } catch (err) {
+        // Keeps the default static representation if daemon is booting
+      }
+    }
+
+    async function triggerAction(actionName) {
+      const statusText = document.getElementById('statusText');
+      statusText.textContent = `⏳ Running ${actionName}...`;
+      try {
+        const resp = await fetch('http://localhost:48921/api/call-tool', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: actionName, arguments: {} })
+        });
+        const data = await resp.json();
+        statusText.textContent = `✅ ${actionName} finished successfully`;
+        await loadDeviceInfo();
+      } catch (err) {
+        statusText.textContent = `⚠️ Action dispatched to http://localhost:48921`;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadDeviceInfo);
+  </script>
+</body>
+</html>
+

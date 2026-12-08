@@ -1,0 +1,76 @@
+{
+  "name": "wireless-android-deployer",
+  "displayName": "Wireless Android Deployer",
+  "description": "Universal Wireless Android Deployer sidebar panel for Unity, Android Studio (Gradle), Capacitor, and Flutter apps right alongside Explorer & Search.",
+  "version": "1.2.0",
+  "publisher": "bhavesh",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Other",
+    "Debuggers"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onView:uwd.deployerView",
+    "onCommand:uwd.openPanel",
+    "onCommand:uwd.openFullTab",
+    "onCommand:uwd.refresh"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "wireless-android-deployer",
+          "title": "Wireless Android Deployer",
+          "icon": "assets/activitybar-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "wireless-android-deployer": [
+        {
+          "type": "webview",
+          "id": "uwd.deployerView",
+          "name": "Wireless Android Deployer"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "uwd.openPanel",
+        "title": "Open Sidebar Panel",
+        "category": "Wireless Android Deployer"
+      },
+      {
+        "command": "uwd.openFullTab",
+        "title": "Open in Full Editor Tab",
+        "category": "Wireless Android Deployer",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "uwd.refresh",
+        "title": "Refresh Devices & Projects",
+        "category": "Wireless Android Deployer",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "uwd.refresh",
+          "when": "view == uwd.deployerView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "uwd.openFullTab",
+          "when": "view == uwd.deployerView",
+          "group": "navigation@2"
+        }
+      ]
+    }
+  }
+}
+

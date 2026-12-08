@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E232A" />
+      <stop offset="100%" stop-color="#0F1216" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D2FF" />
+      <stop offset="100%" stop-color="#00F5A0" />
+    </linearGradient>
+    <linearGradient id="androidGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3DDC84" />
+      <stop offset="100%" stop-color="#28B868" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background Rounded Card -->
+  <rect width="128" height="128" rx="28" fill="url(#bgGrad)" stroke="#303846" stroke-width="2"/>
+
+  <!-- Glowing subtle circular backdrop -->
+  <circle cx="64" cy="64" r="44" fill="#00D2FF" opacity="0.08" />
+
+  <!-- Unity 3D Cube / Diamond Wireframe Symbol -->
+  <g transform="translate(64, 46) scale(0.85)">
+    <!-- Top Face -->
+    <path d="M0 -24 L22 -11 L0 2 L-22 -11 Z" fill="url(#accentGrad)" opacity="0.9"/>
+    <!-- Left Face -->
+    <path d="M-22 -11 L0 2 L0 26 L-22 13 Z" fill="url(#accentGrad)" opacity="0.6"/>
+    <!-- Right Face -->
+    <path d="M0 2 L22 -11 L22 13 L0 26 Z" fill="url(#accentGrad)" opacity="0.75"/>
+  </g>
+
+  <!-- Wi-Fi Wireless Waves -->
+  <g fill="none" stroke="url(#accentGrad)" stroke-linecap="round" stroke-width="3.5">
+    <!-- Outer wave -->
+    <path d="M38 78 A36 36 0 0 1 90 78" opacity="0.4"/>
+    <!-- Middle wave -->
+    <path d="M46 88 A25 25 0 0 1 82 88" opacity="0.7"/>
+    <!-- Inner wave -->
+    <path d="M54 98 A14 14 0 0 1 74 98" opacity="0.95"/>
+  </g>
+
+  <!-- Antenna / Connection Dot -->
+  <circle cx="64" cy="106" r="4.5" fill="url(#androidGrad)"/>
+</svg>
+
