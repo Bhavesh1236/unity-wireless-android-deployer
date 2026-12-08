@@ -16,3 +16,16 @@
 *.booproj
 .DS_Store
 Thumbs.db
+
+# Node.js dependencies & logs
+node_modules/
+**/node_modules/
+node_modules.meta
+**/node_modules.meta
+npm-debug.log*
+*.log
+
+# Environment secrets & local packaging artifacts
+.env
+.env.*
+*.vsix

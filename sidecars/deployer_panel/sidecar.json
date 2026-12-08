@@ -1,0 +1,22 @@
+{
+  "command": "node",
+  "args": ["server.mjs"],
+  "restart_policy": "always",
+  "display_name": "Wireless Android Deployer",
+  "description": "Universal Wireless Android Deployment & Headless Build System for Unity games.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Wireless Android Deployer",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Wireless Android Deployer"
+      }
+    ]
+  }
+}
+
