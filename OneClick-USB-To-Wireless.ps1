@@ -13,9 +13,7 @@ param()
 
 $adbCandidates = @(
     (Join-Path $PSScriptRoot "PlatformTools~\adb.exe"),
-    (Join-Path $PSScriptRoot "adb.exe"),
-    "D:\MCP\Unity Build APK\PlatformTools~\adb.exe",
-    "D:\MCP\Unity Build APK\adb.exe"
+    (Join-Path $PSScriptRoot "adb.exe")
 )
 $Adb = $null
 foreach ($cand in $adbCandidates) {

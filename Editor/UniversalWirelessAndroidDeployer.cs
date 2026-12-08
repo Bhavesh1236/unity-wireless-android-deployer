@@ -170,11 +170,6 @@ namespace UniversalWirelessDeployment
                 preferredTools.Add(Path.Combine(projectPath, exeName));
             }
 
-            // D. Fallback to source repository path
-            preferredTools.Add(Path.Combine(@"D:\MCP\Unity Build APK", "PlatformTools~", exeName));
-            preferredTools.Add(Path.Combine(@"D:\MCP\Unity Build APK", exeName));
-            preferredTools.Add(Path.Combine(@"D:\MCP\Unity Build APK", "platform-tools-latest-windows", exeName));
-
             foreach (var tool in preferredTools)
             {
                 if (File.Exists(tool))

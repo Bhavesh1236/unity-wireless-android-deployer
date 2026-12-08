@@ -42,6 +42,6 @@ Run `Install-To-AntigravityIDE.ps1` once, then reload Antigravity IDE (`Ctrl+Shi
 
 In your Unity project's `Packages/manifest.json`:
 ```json
-"com.universal.wireless-android-deployer": "file:D:/MCP/Unity Build APK"
+"com.universal.wireless-android-deployer": "file:/path/to/unity-wireless-android-deployer"
 ```
 Or click **Link UPM** inside the Antigravity window, or run `Install-To-UnityProject.bat`. In Unity, it appears under **Tools → Universal Wireless Android Deployer**.

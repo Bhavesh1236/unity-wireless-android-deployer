@@ -118,9 +118,12 @@ var AdbService = class _AdbService {
     if (fs.existsSync(rootAdb)) {
       return setDetected(rootAdb, "Plugin Root");
     }
-    const fixedPath = path.join("D:\\MCP\\Unity Build APK", "PlatformTools~", exeName);
-    if (fs.existsSync(fixedPath)) {
-      return setDetected(fixedPath, "Workspace PlatformTools~");
+    const envPluginRoot = process.env.UWD_PLUGIN_ROOT;
+    if (envPluginRoot) {
+      const envCandidate = path.join(envPluginRoot, "PlatformTools~", exeName);
+      if (fs.existsSync(envCandidate)) {
+        return setDetected(envCandidate, "UWD_PLUGIN_ROOT PlatformTools~");
+      }
     }
     const envSdks = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT].filter(Boolean);
     for (const sdk of envSdks) {
@@ -1914,8 +1917,8 @@ function resolvePluginRoot(extensionPath) {
   const candidates = [
     extensionPath,
     path6.resolve(extensionPath, ".."),
-    "D:\\MCP\\Unity Build APK"
-  ];
+    process.env.UWD_PLUGIN_ROOT
+  ].filter((c) => Boolean(c));
   for (const cand of candidates) {
     if (fs6.existsSync(path6.join(cand, "PlatformTools~", "adb.exe"))) {
       return cand;
@@ -1927,8 +1930,8 @@ function loadAppHtml(extensionPath) {
   const candidates = [
     path6.join(extensionPath, "media", "app.html"),
     path6.resolve(extensionPath, "..", "mcp-server", "dist", "ui", "app.html"),
-    "D:\\MCP\\Unity Build APK\\mcp-server\\dist\\ui\\app.html"
-  ];
+    process.env.UWD_APP_HTML
+  ].filter((c) => Boolean(c));
   for (const cand of candidates) {
     if (fs6.existsSync(cand)) {
       return fs6.readFileSync(cand, "utf8");

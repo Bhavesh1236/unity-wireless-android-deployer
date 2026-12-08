@@ -10,14 +10,14 @@ All notable changes to the Universal Wireless Android Deployer & MCP Server are 
   - Added VS Code Webview transport (`acquireVsCodeApi`) and `--vscode-*` theme token integration to `mcp-server/ui-src/main.ts` and `styles.css` with responsive single-column sidebar styling (`<= 350px`).
 - **Multi-Stack Android Build Support (`AndroidProjectService`):**
   - Added project discovery (`list_android_projects`, `list_projects`), inspection (`inspect_project`), and headless builds (`build_android_app`, `build_and_deploy`) for **Android Studio / Gradle** (Kotlin DSL & Groovy), **Capacitor**, and **Flutter** projects alongside Unity projects.
-  - Added automatic multi-target detection (e.g. `android-native` vs `android` Capacitor wrapper inside `D:\android\LocalShare`) with a target selector in the Antigravity UI.
+  - Added automatic multi-target detection (e.g. `android-native` vs `android` Capacitor wrapper inside multi-module repos) with a target selector in the Antigravity UI.
   - Added `Release Build (Gradle)` toggle (defaulting to Debug so unsigned release configs don't block local testing) plus JDK, Flutter, and `aapt` environment detection.
 - **Standalone APK Metadata Inspection:** Added `AdbService.extractPackageIdFromApk()` using SDK `aapt`/`aapt2` so standalone `.apk` deployments auto-detect package IDs for launch.
 
 ### Fixed
 - **Folder Output & Directory Path Handling (`adb.exe: filename doesn't end .apk or .apex`):**
   - `DeployService.deployApk`, `Deploy-APK.ps1`, and `UniversalWirelessAndroidDeployer.InstallApk` now detect folder paths passed as `apkPath`, search for the newest signed `.apk` inside, or fail with a clear actionable message instead of invoking `adb install` on a directory.
-  - `resolveBuildOutputPath` in `mcp-server/src/utils/path-helpers.ts`, `Build-And-Deploy.ps1`, and `UniversalWirelessAndroidDeployer.BuildProject` automatically turn folder `Build Output` paths (such as `D:\Build\Local Share`) into `<folder>\<ProductName>.apk` (or `.aab`) and copy Gradle/Flutter build artifacts there.
+  - `resolveBuildOutputPath` in `mcp-server/src/utils/path-helpers.ts`, `Build-And-Deploy.ps1`, and `UniversalWirelessAndroidDeployer.BuildProject` automatically turn folder `Build Output` paths (such as `D:\Builds\MyApp`) into `<folder>\<ProductName>.apk` (or `.aab`) and copy Gradle/Flutter build artifacts there.
   - Fixed `ui-src/main.ts` so `App Bundle (AAB)` builds do not erroneously trigger `build_and_deploy` over ADB, and custom `Build Output` edits are preserved after a build completes.
 
 ## [1.1.0] - 2026-11-27

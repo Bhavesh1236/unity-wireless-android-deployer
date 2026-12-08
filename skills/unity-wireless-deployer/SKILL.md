@@ -72,7 +72,7 @@ call_tool("connect_device", {
 ```typescript
 // Inspect any Unity, Android Gradle, Capacitor, or Flutter project path
 call_tool("inspect_project", {
-  projectPath: "D:/android/LocalShare"
+  projectPath: "D:/AndroidProjects/MyApp"
 });
 
 // Link deployer into a Unity project's Packages/manifest.json
@@ -86,9 +86,9 @@ call_tool("install_to_unity_project", {
 ```typescript
 // One-shot Build & Wireless Run (works for Unity, Gradle, Capacitor, Flutter)
 call_tool("build_and_deploy", {
-  projectPath: "D:/android/LocalShare/android-native",
+  projectPath: "D:/AndroidProjects/MyApp/android-native",
   buildVariant: "debug",
-  outputPath: "D:/Build/Local Share"
+  outputPath: "D:/Builds/MyApp"
 });
 
 // Or build APK/AAB only
@@ -99,7 +99,7 @@ call_tool("build_android_app", {
 
 // Or deploy an existing APK directly (or folder containing an .apk)
 call_tool("deploy_apk", {
-  apkPath: "D:/Build/Local Share/LocalShare.apk",
+  apkPath: "D:/Builds/MyApp/MyApp.apk",
   cleanInstall: false,
   launch: true
 });
