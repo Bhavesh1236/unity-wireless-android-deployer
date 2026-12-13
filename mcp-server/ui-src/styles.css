@@ -804,6 +804,32 @@ html, body {
   gap: 6px;
 }
 
+/* QR Pairing Box */
+.qr-pair-box {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: var(--u-input);
+  border: 1px solid var(--u-border);
+  border-radius: 4px;
+}
+
+.qr-img-wrap {
+  background: #ffffff;
+  padding: 6px;
+  border-radius: 4px;
+  display: inline-flex;
+}
+
+.qr-img-wrap img {
+  width: 144px;
+  height: 144px;
+  image-rendering: pixelated;
+}
+
 .hidden {
   display: none !important;
 }

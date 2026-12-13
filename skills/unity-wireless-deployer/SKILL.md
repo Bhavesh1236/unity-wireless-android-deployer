@@ -53,7 +53,11 @@ call_tool("list_devices", {});
 // 2. 1-Click USB to Wireless Switch (Plug phone in via USB for 3 sec, then unplug)
 call_tool("usb_to_wireless", { timeoutSeconds: 15 });
 
-// 3. Or pair via Android 11+ Wi-Fi Pairing Code
+// 3. Or pair via Android 11+ QR Code (zero typing)
+const qr = call_tool("start_qr_pairing", {});
+// Poll until connected: call_tool("poll_qr_pairing", { sessionId: qr.sessionId });
+
+// 4. Or pair via Android 11+ Wi-Fi Pairing Code
 call_tool("pair_device", {
   ip: "192.168.1.50",
   port: 37482,

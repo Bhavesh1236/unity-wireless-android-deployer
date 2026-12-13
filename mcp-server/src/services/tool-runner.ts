@@ -132,6 +132,12 @@ export async function executeTool(ctx: ToolContext, name: string, args: Record<s
     case 'pair_device':
       return await ctx.adbService.pairDevice(args.ip, Number(args.port), String(args.pairingCode));
 
+    case 'start_qr_pairing':
+      return ctx.adbService.startQrPairing();
+
+    case 'poll_qr_pairing':
+      return await ctx.adbService.pollQrPairing(String(args.sessionId));
+
     case 'connect_device':
       return await ctx.adbService.connectDevice(args.ip, args.port ? Number(args.port) : 5555);
 

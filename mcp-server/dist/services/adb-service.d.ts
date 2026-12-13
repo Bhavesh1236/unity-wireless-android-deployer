@@ -5,6 +5,15 @@ export interface AdbDetectionResult {
     isAdbValid: boolean;
     adbSource: string;
 }
+export interface QrPairingSession {
+    sessionId: string;
+    serviceName: string;
+    password: string;
+    payload: string;
+    expiresAt: number;
+    status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
+    deviceIp?: string;
+}
 export declare class AdbService {
     private adbPath;
     private sdkRoot;
@@ -12,6 +21,7 @@ export declare class AdbService {
     private customAdbPath;
     private customSdkRoot;
     private rootDir;
+    private qrSessions;
     constructor(rootDir?: string);
     private getExeName;
     private static isWirelessSerial;
@@ -70,5 +80,18 @@ export declare class AdbService {
         sizeBytes: number;
         previewDataUrl?: string;
         error?: string;
+    }>;
+    startQrPairing(): {
+        sessionId: string;
+        serviceName: string;
+        payload: string;
+        qrDataUrl: string;
+        expiresInSeconds: number;
+    };
+    pollQrPairing(sessionId: string): Promise<{
+        status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
+        message: string;
+        deviceIp?: string;
+        connectAddress?: string;
     }>;
 }

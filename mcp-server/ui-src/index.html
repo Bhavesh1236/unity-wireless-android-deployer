@@ -143,9 +143,27 @@
                 </button>
               </div>
 
-              <!-- Method 2 -->
+              <!-- Method 2: QR Code Pairing -->
               <div class="unity-subbox">
-                <div class="subbox-title">🔢 Method 2: Pair with 6-Digit Code (Pure Wi-Fi, No USB needed)</div>
+                <div class="subbox-title">📷 Method 2: Pair with QR Code (Pure Wi-Fi, No USB needed)</div>
+                <div class="mini-caption">On Phone: Settings → Developer options → Wireless debugging → Pair device with QR code</div>
+                <div class="btn-row">
+                  <button id="btnQrPair" class="unity-btn btn-primary full-width tall" type="button">
+                    📷 Generate QR Code to Pair
+                  </button>
+                </div>
+                <div id="qrPairBox" class="qr-pair-box hidden">
+                  <div class="qr-img-wrap">
+                    <img id="qrCodeImg" alt="Android Wireless Debugging QR Code" />
+                  </div>
+                  <div id="qrStatusText" class="mini-caption" style="text-align:center;">Waiting for phone to scan QR code...</div>
+                  <button id="btnQrCancel" class="unity-btn compact" type="button">Cancel</button>
+                </div>
+              </div>
+
+              <!-- Method 3 -->
+              <div class="unity-subbox">
+                <div class="subbox-title">🔢 Method 3: Pair with 6-Digit Code (Pure Wi-Fi, No USB needed)</div>
                 <div class="mini-caption">On Phone: Settings → Developer options → Wireless debugging → Pair device with pairing code</div>
                 <div class="inline-fields">
                   <div class="inline-field flex-2">

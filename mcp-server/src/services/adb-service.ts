@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { AndroidDeviceInfo } from '../types/index.js';
+import { generateQrDataUrl } from '../utils/qr-svg.js';
 
 function getSafeDirname(): string {
   try {
@@ -25,6 +27,16 @@ export interface AdbDetectionResult {
   adbSource: string;
 }
 
+export interface QrPairingSession {
+  sessionId: string;
+  serviceName: string;
+  password: string;
+  payload: string;
+  expiresAt: number;
+  status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
+  deviceIp?: string;
+}
+
 export class AdbService {
   private adbPath: string | null = null;
   private sdkRoot: string = '';
@@ -32,6 +44,7 @@ export class AdbService {
   private customAdbPath: string | null = null;
   private customSdkRoot: string | null = null;
   private rootDir: string;
+  private qrSessions = new Map<string, QrPairingSession>();
 
   constructor(rootDir?: string) {
     // If not provided, rootDir is the parent directory of mcp-server
@@ -630,5 +643,125 @@ export class AdbService {
         resolve(result);
       });
     });
+  }
+
+  public startQrPairing(): {
+    sessionId: string;
+    serviceName: string;
+    payload: string;
+    qrDataUrl: string;
+    expiresInSeconds: number;
+  } {
+    const now = Date.now();
+    for (const [id, sess] of this.qrSessions.entries()) {
+      if (sess.expiresAt < now) this.qrSessions.delete(id);
+    }
+
+    const sessionId = crypto.randomBytes(6).toString('hex');
+    const serviceName = `ADB_WIFI_${crypto.randomBytes(4).toString('hex')}`;
+    const password = crypto.randomBytes(6).toString('hex');
+    const payload = `WIFI:T:ADB;S:${serviceName};P:${password};;`;
+    const qrDataUrl = generateQrDataUrl(payload);
+    const expiresInSeconds = 120;
+
+    this.qrSessions.set(sessionId, {
+      sessionId,
+      serviceName,
+      password,
+      payload,
+      expiresAt: now + expiresInSeconds * 1000,
+      status: 'waiting',
+    });
+
+    return { sessionId, serviceName, payload, qrDataUrl, expiresInSeconds };
+  }
+
+  public async pollQrPairing(sessionId: string): Promise<{
+    status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
+    message: string;
+    deviceIp?: string;
+    connectAddress?: string;
+  }> {
+    const session = this.qrSessions.get(sessionId);
+    if (!session) {
+      return { status: 'expired', message: 'QR pairing session not found or expired.' };
+    }
+    if (Date.now() > session.expiresAt) {
+      session.status = 'expired';
+      this.qrSessions.delete(sessionId);
+      return { status: 'expired', message: 'QR code expired. Generate a new QR code to try again.' };
+    }
+
+    const mdnsOut = await this.execAdb(['mdns', 'services'], { timeoutMs: 8000 });
+    const lines = mdnsOut.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+    if (session.status === 'waiting') {
+      for (const line of lines) {
+        if (!line.includes('_adb-tls-pairing._tcp') || !line.includes(session.serviceName)) continue;
+        const addrMatch = line.match(/(\d{1,3}(?:\.\d{1,3}){3}):(\d+)/);
+        if (!addrMatch) continue;
+
+        const ip = addrMatch[1];
+        const pairPort = addrMatch[2];
+        const pairRes = await this.execAdb(['pair', `${ip}:${pairPort}`, session.password], { timeoutMs: 15000 });
+        const pairText = `${pairRes.stdout}\n${pairRes.stderr}`;
+
+        if (pairText.includes('Successfully paired')) {
+          session.status = 'paired';
+          session.deviceIp = ip;
+          break;
+        } else {
+          session.status = 'error';
+          return { status: 'error', message: `QR pairing failed: ${pairText.trim()}` };
+        }
+      }
+    }
+
+    if (session.status === 'paired' && session.deviceIp) {
+      for (const line of lines) {
+        if (!line.includes('_adb-tls-connect._tcp')) continue;
+        const addrMatch = line.match(/(\d{1,3}(?:\.\d{1,3}){3}):(\d+)/);
+        if (addrMatch && addrMatch[1] === session.deviceIp) {
+          const target = `${addrMatch[1]}:${addrMatch[2]}`;
+          const connRes = await this.execAdb(['connect', target], { timeoutMs: 10000 });
+          const connText = `${connRes.stdout}\n${connRes.stderr}`;
+          if (connText.includes('connected to') || connText.includes('already connected')) {
+            session.status = 'connected';
+            this.qrSessions.delete(sessionId);
+            return {
+              status: 'connected',
+              message: `Paired and connected wirelessly to ${target}!`,
+              deviceIp: session.deviceIp,
+              connectAddress: target,
+            };
+          }
+        }
+      }
+
+      // Also check if adb already auto-connected via mDNS
+      const devices = await this.listDevices();
+      const readyWifi = devices.find((d) => d.isWireless && d.state === 'device');
+      if (readyWifi) {
+        session.status = 'connected';
+        this.qrSessions.delete(sessionId);
+        return {
+          status: 'connected',
+          message: `Paired and connected wirelessly (${readyWifi.serial})!`,
+          deviceIp: session.deviceIp,
+          connectAddress: readyWifi.serial,
+        };
+      }
+
+      return {
+        status: 'paired',
+        message: `Paired with ${session.deviceIp}. Waiting for wireless ADB connection...`,
+        deviceIp: session.deviceIp,
+      };
+    }
+
+    return {
+      status: 'waiting',
+      message: 'Waiting for phone to scan QR code (Developer options → Wireless debugging → Pair device with QR code)...',
+    };
   }
 }

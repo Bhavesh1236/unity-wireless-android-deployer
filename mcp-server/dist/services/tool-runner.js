@@ -100,6 +100,10 @@ export async function executeTool(ctx, name, args = {}) {
             return await ctx.adbService.usbToWireless(args.timeoutSeconds || 15);
         case 'pair_device':
             return await ctx.adbService.pairDevice(args.ip, Number(args.port), String(args.pairingCode));
+        case 'start_qr_pairing':
+            return ctx.adbService.startQrPairing();
+        case 'poll_qr_pairing':
+            return await ctx.adbService.pollQrPairing(String(args.sessionId));
         case 'connect_device':
             return await ctx.adbService.connectDevice(args.ip, args.port ? Number(args.port) : 5555);
         case 'disconnect_device':

@@ -109,6 +109,8 @@ let currentEnvInfo: EnvironmentInfo | null = null;
 let selectedDevice: AndroidDeviceInfo | null = null;
 let activeConsoleTab: 'activity' | 'logcat' = 'activity';
 let modalResolve: ((confirmed: boolean) => void) | null = null;
+let qrPollTimer: number | null = null;
+let activeQrSessionId: string | null = null;
 
 // ---------------------------------------------------------------------------
 // DOM Helpers
@@ -712,6 +714,69 @@ async function switchUsbToWireless() {
   }
 }
 
+function stopQrPairing() {
+  if (qrPollTimer !== null) {
+    window.clearInterval(qrPollTimer);
+    qrPollTimer = null;
+  }
+  activeQrSessionId = null;
+  byId('qrPairBox').classList.add('hidden');
+  byId<HTMLButtonElement>('btnQrPair').disabled = false;
+}
+
+async function startQrPairing() {
+  stopQrPairing();
+  const btn = byId<HTMLButtonElement>('btnQrPair');
+  btn.disabled = true;
+
+  try {
+    const res = await callServerTool<{
+      sessionId: string;
+      serviceName: string;
+      payload: string;
+      qrDataUrl: string;
+      expiresInSeconds: number;
+    }>('start_qr_pairing', {});
+
+    activeQrSessionId = res.sessionId;
+    byId<HTMLImageElement>('qrCodeImg').src = res.qrDataUrl;
+    byId('qrStatusText').textContent = 'Scan this QR code on your phone (expires in 2 min)...';
+    byId('qrPairBox').classList.remove('hidden');
+    logActivity(`[QR Pairing] QR generated (${res.serviceName}). Scan in Wireless debugging → Pair device with QR code.`, 'info');
+
+    qrPollTimer = window.setInterval(async () => {
+      if (!activeQrSessionId) return;
+      try {
+        const poll = await callServerTool<{
+          status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
+          message: string;
+          deviceIp?: string;
+          connectAddress?: string;
+        }>('poll_qr_pairing', { sessionId: activeQrSessionId });
+
+        byId('qrStatusText').textContent = poll.message;
+
+        if (poll.status === 'connected') {
+          stopQrPairing();
+          logActivity(`[QR Pairing] ${poll.message}`, 'success');
+          if (poll.deviceIp) byId<HTMLInputElement>('connectIp').value = poll.deviceIp;
+          await refreshDevices();
+          await showDialog('Wireless Ready!', poll.message);
+        } else if (poll.status === 'expired' || poll.status === 'error') {
+          stopQrPairing();
+          logActivity(`[QR Pairing] ${poll.message}`, 'error');
+        }
+      } catch (err: any) {
+        stopQrPairing();
+        logActivity(`[QR Pairing Error] ${err.message}`, 'error');
+      }
+    }, 1500);
+  } catch (err: any) {
+    btn.disabled = false;
+    logActivity(`[QR Pairing Error] ${err.message}`, 'error');
+  }
+}
+
 async function pairDevice() {
   const ip = byId<HTMLInputElement>('pairIp').value.trim();
   const port = parseInt(byId<HTMLInputElement>('pairPort').value.trim(), 10);
@@ -1063,6 +1128,8 @@ function wireEvents() {
 
   // Wireless
   byId('btnUsbToWifi').addEventListener('click', switchUsbToWireless);
+  byId('btnQrPair').addEventListener('click', startQrPairing);
+  byId('btnQrCancel').addEventListener('click', stopQrPairing);
   byId('btnPair').addEventListener('click', pairDevice);
   byId('btnConnect').addEventListener('click', connectDevice);
 

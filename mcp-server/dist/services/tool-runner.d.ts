@@ -16,7 +16,7 @@ export declare function listAllProjects(ctx: ToolContext): Promise<ProjectSummar
 export declare function buildAnyProject(ctx: ToolContext, options: BuildOptions): Promise<import("../types/index.js").BuildResult>;
 export declare function getWindowState(ctx: ToolContext, projectPath?: string): Promise<{
     environment: EnvironmentInfo;
-    devices: import("../types/index.js").AndroidDeviceInfo[] | never[];
+    devices: never[] | import("../types/index.js").AndroidDeviceInfo[];
     projects: ProjectSummary[];
     currentProject: import("../types/index.js").UnityProjectInfo | null;
 }>;

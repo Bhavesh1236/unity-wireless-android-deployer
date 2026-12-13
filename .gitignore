@@ -1,31 +1,8 @@
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-*.csproj
-*.unityproj
-*.sln
-*.suo
-*.tmp
-*.user
-*.userprefs
-*.pidb
-*.booproj
+node_modules/
+PlatformTools~/
+*.log
 .DS_Store
 Thumbs.db
-
-# Node.js dependencies & logs
-node_modules/
-**/node_modules/
-node_modules.meta
-**/node_modules.meta
-npm-debug.log*
-*.log
-
-# Environment secrets & local packaging artifacts
 .env
 .env.*
-*.vsix
+

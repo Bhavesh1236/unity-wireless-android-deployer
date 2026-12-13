@@ -156,6 +156,27 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         _meta: SHARED_VISIBILITY,
       },
       {
+        name: 'start_qr_pairing',
+        description: 'Generates an Android 11+ Wireless Debugging QR code (WIFI:T:ADB;...) for zero-typing Wi-Fi pairing.',
+        inputSchema: {
+          type: 'object',
+          properties: {},
+        },
+        _meta: SHARED_VISIBILITY,
+      },
+      {
+        name: 'poll_qr_pairing',
+        description: 'Polls ADB mDNS services for a scanned QR pairing session and automatically pairs + connects.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            sessionId: { type: 'string', description: 'Session ID returned by start_qr_pairing.' },
+          },
+          required: ['sessionId'],
+        },
+        _meta: SHARED_VISIBILITY,
+      },
+      {
         name: 'connect_device',
         description: 'Connects to an Android device over Wi-Fi using its IP and connection port (default 5555).',
         inputSchema: {

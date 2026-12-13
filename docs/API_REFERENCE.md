@@ -63,6 +63,8 @@ This reference covers the CLI/PowerShell parameters, the Unity C# Editor API, an
 | `list_devices` | `model`, `app` | `{}` | Lists connected Android devices (USB, TCP/IP Wi-Fi, mDNS wireless) with model, OS, and battery. |
 | `usb_to_wireless` | `model`, `app` | `{ timeoutSeconds?: number }` | 1-Click switch connected USB phone to Wi-Fi mode (port 5555) and connect. |
 | `pair_device` | `model`, `app` | `{ ip: string, port: number, pairingCode: string }` | Pair Android 11+ device using Wi-Fi pairing code. |
+| `start_qr_pairing` | `model`, `app` | `{}` | Generates an Android 11+ Wireless Debugging QR code (`WIFI:T:ADB;...`) for zero-typing Wi-Fi pairing. |
+| `poll_qr_pairing` | `model`, `app` | `{ sessionId: string }` | Polls ADB mDNS services for a scanned QR pairing session and automatically pairs + connects. |
 | `connect_device` | `model`, `app` | `{ ip: string, port?: number }` | Connect to device over Wi-Fi via IP and port (default 5555). |
 | `disconnect_device` | `model`, `app` | `{ target?: string }` | Disconnect specific IP:Port or all wireless devices. |
 | `get_unity_project_info` | `model`, `app` | `{ projectPath: string }` | Analyzes Unity or Android/Flutter project: product name, package ID, build system, lock status, APK status. |
