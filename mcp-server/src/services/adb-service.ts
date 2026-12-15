@@ -73,11 +73,70 @@ export class AdbService {
     return null;
   }
 
+  private getUnityHubEditorDirs(): string[] {
+    const dirs: string[] = [];
+    const appData =
+      process.platform === 'win32'
+        ? process.env.APPDATA
+        : process.platform === 'darwin'
+          ? path.join(os.homedir(), 'Library', 'Application Support')
+          : path.join(os.homedir(), '.config');
+
+    if (appData) {
+      const secondaryFile = path.join(appData, 'UnityHub', 'secondaryInstallPath.json');
+      if (fs.existsSync(secondaryFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(secondaryFile, 'utf8'));
+          if (typeof parsed === 'string' && fs.existsSync(parsed)) {
+            dirs.push(parsed);
+          }
+        } catch {
+          // Ignore invalid JSON
+        }
+      }
+    }
+
+    if (process.platform === 'win32') {
+      dirs.push('C:\\Program Files\\Unity\\Hub\\Editor');
+    } else if (process.platform === 'darwin') {
+      dirs.push('/Applications/Unity/Hub/Editor');
+    } else {
+      dirs.push(path.join(os.homedir(), 'Unity', 'Hub', 'Editor'));
+    }
+
+    return [...new Set(dirs.filter((d) => fs.existsSync(d)))];
+  }
+
+  private getAndroidSdkCandidates(): string[] {
+    const candidates: string[] = [
+      this.customSdkRoot || '',
+      this.sdkRoot || '',
+      process.env.ANDROID_HOME || '',
+      process.env.ANDROID_SDK_ROOT || '',
+    ];
+
+    if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+      candidates.push(path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk'));
+    } else if (process.platform === 'darwin') {
+      candidates.push(
+        path.join(os.homedir(), 'Library', 'Android', 'sdk'),
+        '/opt/homebrew/share/android-commandlinetools',
+        '/usr/local/share/android-commandlinetools'
+      );
+    } else {
+      candidates.push(path.join(os.homedir(), 'Android', 'Sdk'));
+    }
+
+    return [...new Set(candidates.filter((s) => Boolean(s && fs.existsSync(s))))];
+  }
+
   private findExecutableInPath(exeName: string): string | null {
     const envPath = process.env.PATH || '';
-    for (const rawDir of envPath.split(path.delimiter)) {
-      const dir = rawDir.trim();
-      if (!dir) continue;
+    const dirs = envPath.split(path.delimiter).map((d) => d.trim()).filter(Boolean);
+    if (process.platform === 'darwin') {
+      dirs.push('/opt/homebrew/bin', '/usr/local/bin');
+    }
+    for (const dir of dirs) {
       const fullPath = path.join(dir, exeName);
       if (fs.existsSync(fullPath)) return fullPath;
     }
@@ -129,18 +188,16 @@ export class AdbService {
       }
     }
 
-    // 4. ANDROID_HOME / ANDROID_SDK_ROOT
-    const envSdks = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT].filter(Boolean) as string[];
-    for (const sdk of envSdks) {
+    // 4 & 5. ANDROID_HOME / ANDROID_SDK_ROOT / Platform standard Android SDK paths
+    for (const sdk of this.getAndroidSdkCandidates()) {
       const cand = this.resolveFromSdkRoot(sdk);
-      if (cand) return setDetected(cand, 'ANDROID_HOME / ANDROID_SDK_ROOT', sdk);
-    }
-
-    // 5. Local AppData Android SDK (Windows)
-    if (process.env.LOCALAPPDATA) {
-      const localSdkRoot = path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk');
-      const cand = this.resolveFromSdkRoot(localSdkRoot);
-      if (cand) return setDetected(cand, 'LocalAppData Android SDK', localSdkRoot);
+      if (cand) {
+        const source =
+          sdk === process.env.ANDROID_HOME || sdk === process.env.ANDROID_SDK_ROOT
+            ? 'ANDROID_HOME / ANDROID_SDK_ROOT'
+            : 'Default Android SDK';
+        return setDetected(cand, source, sdk);
+      }
     }
 
     // 6. Unity Hub Editors Android SDK
@@ -220,13 +277,11 @@ export class AdbService {
 
   public findAaptPath(): string | null {
     const aaptNames = process.platform === 'win32' ? ['aapt.exe', 'aapt2.exe'] : ['aapt', 'aapt2'];
-    const sdkCandidates = [
-      this.customSdkRoot,
-      this.sdkRoot,
-      process.env.ANDROID_HOME,
-      process.env.ANDROID_SDK_ROOT,
-      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk') : null,
-    ].filter((s): s is string => Boolean(s && fs.existsSync(s)));
+    const sdkCandidates = this.getAndroidSdkCandidates();
+    const unityAdb = this.findAdbInUnityHub();
+    if (unityAdb) {
+      sdkCandidates.push(path.dirname(path.dirname(unityAdb)));
+    }
 
     for (const sdk of sdkCandidates) {
       const buildToolsDir = path.join(sdk, 'build-tools');
@@ -276,27 +331,28 @@ export class AdbService {
   }
 
   private findAdbInUnityHub(): string | null {
-    const hubDir = 'C:\\Program Files\\Unity\\Hub\\Editor';
-    if (!fs.existsSync(hubDir)) return null;
+    const exeName = this.getExeName();
+    for (const hubDir of this.getUnityHubEditorDirs()) {
+      try {
+        const versions = fs.readdirSync(hubDir).sort().reverse();
+        for (const ver of versions) {
+          const sdkSubpaths =
+            process.platform === 'darwin'
+              ? [
+                  path.join(hubDir, ver, 'PlaybackEngines', 'AndroidPlayer', 'SDK', 'platform-tools', exeName),
+                  path.join(hubDir, ver, 'Unity.app', 'Contents', 'PlaybackEngines', 'AndroidPlayer', 'SDK', 'platform-tools', exeName),
+                ]
+              : [
+                  path.join(hubDir, ver, 'Editor', 'Data', 'PlaybackEngines', 'AndroidPlayer', 'SDK', 'platform-tools', exeName),
+                ];
 
-    try {
-      const versions = fs.readdirSync(hubDir);
-      for (const ver of versions.reverse()) {
-        const candidate = path.join(
-          hubDir,
-          ver,
-          'Editor',
-          'Data',
-          'PlaybackEngines',
-          'AndroidPlayer',
-          'SDK',
-          'platform-tools',
-          this.getExeName()
-        );
-        if (fs.existsSync(candidate)) return candidate;
+          for (const candidate of sdkSubpaths) {
+            if (fs.existsSync(candidate)) return candidate;
+          }
+        }
+      } catch {
+        // Ignore directory read errors
       }
-    } catch {
-      // Ignore directory read errors
     }
     return null;
   }

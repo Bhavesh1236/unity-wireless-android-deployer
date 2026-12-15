@@ -498,6 +498,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             if (process.platform === 'win32') {
                 spawn('cmd.exe', ['/c', 'start', url], { detached: true, stdio: 'ignore' });
             }
+            else if (process.platform === 'darwin') {
+                spawn('open', [url], { detached: true, stdio: 'ignore' });
+            }
+            else {
+                spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
+            }
             return {
                 content: [
                     {

@@ -2,6 +2,8 @@ import type { BuildOptions, BuildResult, ProjectSummary, UnityProjectInfo } from
 export declare class UnityService {
     private rootPackagePath;
     constructor(rootPackagePath?: string);
+    private getUnityHubDataDir;
+    private resolveUnityExecutable;
     getUnityHubEditorDir(): string;
     getUnityEnvironment(preferredVersion?: string): {
         unityHubDir: string;

@@ -11,6 +11,11 @@ export declare class AndroidProjectService {
     private resolveGradleLocation;
     private readGradleMetadata;
     private findBuiltArtifact;
+    private findCapacitorRoot;
+    private resolveNodeTool;
+    private resolveNpmExecutable;
+    private resolveCapCommand;
+    private wrapCommandForPlatform;
     listAndroidProjects(): Promise<ProjectSummary[]>;
     inspectAndroidProject(projectPath: string): Promise<ProjectInfo>;
     buildAndroidProject(options: BuildOptions, sdkRoot?: string): Promise<BuildResult>;

@@ -11,9 +11,12 @@ The **Universal Wireless Android Deployer** plugin brings the full deployer wind
 
 ## 🪟 Opening the Unity-Style Window in Antigravity
 
+- **Antigravity IDE Left Activity Bar:** Click the **Wireless Android Deployer** icon next to Explorer & Search (installed via `Install-To-AntigravityIDE.ps1` on Windows or `install.sh` on macOS/Linux).
 - **In Chat:** Call `open_wireless_deployer` (optionally passing `projectPath`) to open the interactive Unity-style window in Antigravity's **Side Pane (`aux_pane`)**.
 - **From Side Pane `+`:** Click **`+`** at the top of the side pane → **Wireless Android Deployer**.
 - **Full-Page Window:** Click **Plugins** in the left sidebar → **Wireless Android Deployer** (`global` entrypoint).
+
+> **Cross-Platform & Fresh Build Behavior:** Works on both **Windows** and **macOS** (auto-detecting SDK, ADB, JDK, Unity Hub, and Flutter paths). For **Capacitor** projects, `build_android_app` and `build_and_deploy` automatically run `npm run build` and `cap sync android` before Gradle so every build packages the latest web assets, and `deploy_apk` runs `am force-stop` before launching.
 
 ---
 

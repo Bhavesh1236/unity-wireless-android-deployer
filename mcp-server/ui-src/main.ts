@@ -427,8 +427,16 @@ function syncBuildOutputPath() {
     return;
   }
 
-  const defaultPath = isBundle ? currentProjectInfo.defaultAabPath : currentProjectInfo.defaultApkPath;
+  const isRelease = byId<HTMLInputElement>('chkReleaseBuild').checked;
+  let defaultPath = isBundle ? currentProjectInfo.defaultAabPath : currentProjectInfo.defaultApkPath;
   const exists = isBundle ? currentProjectInfo.defaultAabExists : currentProjectInfo.defaultApkExists;
+
+  if (defaultPath && !currentProjectInfo.isValidUnityProject) {
+    const targetVariant = isRelease ? 'release' : 'debug';
+    defaultPath = defaultPath
+      .replace(/([\\/])(debug|release)([\\/])/i, `$1${targetVariant}$3`)
+      .replace(/-(debug|release)(\.(?:apk|aab))$/i, `-${targetVariant}$2`);
+  }
 
   if (defaultPath) {
     if (!outputInput.dataset.userEdited) {
@@ -844,7 +852,9 @@ async function runBuild(andDeploy: boolean) {
   const autoInstall = byId<HTMLInputElement>('chkAutoInstall').checked;
   const launch = byId<HTMLInputElement>('chkAutoLaunch').checked;
   const cleanInstall = byId<HTMLInputElement>('chkCleanInstall').checked;
-  const outputPath = byId<HTMLInputElement>('outputPath').value.trim() || undefined;
+  const outputInput = byId<HTMLInputElement>('outputPath');
+  const isUserEdited = Boolean(outputInput.dataset.userEdited);
+  const outputPath = isUserEdited ? outputInput.value.trim() || undefined : undefined;
   const buildVariant = releaseBuild ? 'release' : 'debug';
 
   const btnBuild = byId<HTMLButtonElement>('btnBuildOnly');
@@ -875,7 +885,6 @@ async function runBuild(andDeploy: boolean) {
       logActivity(`[Build & Deploy] ${res.message}`, res.success ? 'success' : 'error');
       if (res.apkPath) {
         byId<HTMLInputElement>('outputPath').value = res.apkPath;
-        byId<HTMLInputElement>('outputPath').dataset.userEdited = '1';
       }
       if (res.errorOutput) logActivity(res.errorOutput, 'error');
     } else {
@@ -898,7 +907,6 @@ async function runBuild(andDeploy: boolean) {
       );
       if (res.success && res.outputPath) {
         byId<HTMLInputElement>('outputPath').value = res.outputPath;
-        byId<HTMLInputElement>('outputPath').dataset.userEdited = '1';
       }
       if (res.errorOutput) logActivity(res.errorOutput, 'error');
     }
@@ -1138,6 +1146,7 @@ function wireEvents() {
     byId<HTMLInputElement>('outputPath').dataset.userEdited = '1';
   });
   byId('chkAppBundle').addEventListener('change', syncBuildOutputPath);
+  byId('chkReleaseBuild').addEventListener('change', syncBuildOutputPath);
   byId('btnBuildOnly').addEventListener('click', () => runBuild(false));
   byId('btnBuildAndDeploy').addEventListener('click', () => runBuild(true));
   byId('btnDeployExisting').addEventListener('click', () => deployExisting(false));
@@ -1228,8 +1237,12 @@ async function bootstrap() {
     let workspacePath: string | undefined;
     try {
       const uris = await window.sidecar.getWorkspaceUris?.();
-      if (uris && uris.length > 0 && uris[0].startsWith('file:///')) {
-        workspacePath = decodeURIComponent(uris[0].replace(/^file:\/\/\//, '')).replace(/\//g, '\\');
+      if (uris && uris.length > 0 && uris[0].startsWith('file://')) {
+        let parsedPath = decodeURIComponent(uris[0].replace(/^file:\/\//, ''));
+        if (/^\/[a-zA-Z]:\//.test(parsedPath)) {
+          parsedPath = parsedPath.slice(1).replace(/\//g, '\\');
+        }
+        workspacePath = parsedPath;
       }
     } catch {
       // Ignore workspace lookup error

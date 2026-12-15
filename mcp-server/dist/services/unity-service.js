@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveBuildOutputPath, sanitizeProductName } from '../utils/path-helpers.js';
@@ -20,10 +21,28 @@ export class UnityService {
     constructor(rootPackagePath) {
         this.rootPackagePath = rootPackagePath || path.resolve(__dirname, '../../..');
     }
+    getUnityHubDataDir() {
+        if (process.platform === 'win32') {
+            return process.env.APPDATA ? path.join(process.env.APPDATA, 'UnityHub') : null;
+        }
+        if (process.platform === 'darwin') {
+            return path.join(os.homedir(), 'Library', 'Application Support', 'UnityHub');
+        }
+        return path.join(os.homedir(), '.config', 'UnityHub');
+    }
+    resolveUnityExecutable(hubDir, version) {
+        if (process.platform === 'win32') {
+            return path.join(hubDir, version, 'Editor', 'Unity.exe');
+        }
+        if (process.platform === 'darwin') {
+            return path.join(hubDir, version, 'Unity.app', 'Contents', 'MacOS', 'Unity');
+        }
+        return path.join(hubDir, version, 'Editor', 'Unity');
+    }
     getUnityHubEditorDir() {
-        const appData = process.env.APPDATA;
-        if (appData) {
-            const secondaryFile = path.join(appData, 'UnityHub', 'secondaryInstallPath.json');
+        const hubDataDir = this.getUnityHubDataDir();
+        if (hubDataDir) {
+            const secondaryFile = path.join(hubDataDir, 'secondaryInstallPath.json');
             if (fs.existsSync(secondaryFile)) {
                 try {
                     const parsed = JSON.parse(fs.readFileSync(secondaryFile, 'utf8'));
@@ -36,6 +55,12 @@ export class UnityService {
                 }
             }
         }
+        if (process.platform === 'darwin') {
+            return '/Applications/Unity/Hub/Editor';
+        }
+        if (process.platform !== 'win32') {
+            return path.join(os.homedir(), 'Unity', 'Hub', 'Editor');
+        }
         return 'C:\\Program Files\\Unity\\Hub\\Editor';
     }
     getUnityEnvironment(preferredVersion) {
@@ -44,7 +69,7 @@ export class UnityService {
         if (fs.existsSync(unityHubDir)) {
             try {
                 for (const ver of fs.readdirSync(unityHubDir)) {
-                    const exe = path.join(unityHubDir, ver, 'Editor', 'Unity.exe');
+                    const exe = this.resolveUnityExecutable(unityHubDir, ver);
                     if (fs.existsSync(exe)) {
                         detectedUnityVersions.push(ver);
                     }
@@ -57,10 +82,10 @@ export class UnityService {
         detectedUnityVersions.sort().reverse();
         let defaultUnityExe = null;
         if (preferredVersion && detectedUnityVersions.includes(preferredVersion)) {
-            defaultUnityExe = path.join(unityHubDir, preferredVersion, 'Editor', 'Unity.exe');
+            defaultUnityExe = this.resolveUnityExecutable(unityHubDir, preferredVersion);
         }
         else if (detectedUnityVersions.length > 0) {
-            defaultUnityExe = path.join(unityHubDir, detectedUnityVersions[0], 'Editor', 'Unity.exe');
+            defaultUnityExe = this.resolveUnityExecutable(unityHubDir, detectedUnityVersions[0]);
         }
         return {
             unityHubDir,
@@ -161,10 +186,10 @@ export class UnityService {
         };
     }
     async listUnityHubProjects() {
-        const appData = process.env.APPDATA;
-        if (!appData)
+        const hubDataDir = this.getUnityHubDataDir();
+        if (!hubDataDir)
             return [];
-        const hubProjectsFile = path.join(appData, 'UnityHub', 'projects-v1.json');
+        const hubProjectsFile = path.join(hubDataDir, 'projects-v1.json');
         if (!fs.existsSync(hubProjectsFile))
             return [];
         try {
@@ -285,16 +310,22 @@ export class UnityService {
         if (options.buildAppBundle)
             args.push('-buildAppBundle');
         const startTime = Date.now();
+        const prevOutputMtime = fs.existsSync(outputPath) ? fs.statSync(outputPath).mtimeMs : 0;
         return new Promise((resolve) => {
             const proc = spawn(unityExe, args, { windowsHide: true });
             proc.on('close', (code) => {
                 const durationSeconds = Math.round((Date.now() - startTime) / 1000);
-                const success = code === 0 && fs.existsSync(outputPath);
+                const outputExists = fs.existsSync(outputPath);
+                const outputUpdated = outputExists && (prevOutputMtime === 0 || fs.statSync(outputPath).mtimeMs > prevOutputMtime);
+                const success = code === 0 && outputUpdated;
                 let errorOutput;
                 if (!success && fs.existsSync(logPath)) {
                     const logContent = fs.readFileSync(logPath, 'utf8');
                     const lines = logContent.split(/\r?\n/);
                     errorOutput = lines.slice(-40).join('\n');
+                }
+                if (code === 0 && outputExists && !outputUpdated) {
+                    errorOutput = `Unity exited 0 without updating '${outputPath}'.\n${errorOutput || ''}`.trim();
                 }
                 resolve({
                     success,

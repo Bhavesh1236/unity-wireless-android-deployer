@@ -174,6 +174,10 @@ export class DeployService {
 
     let launched = false;
     if (launch && packageId) {
+      await this.adbService
+        .execAdb(['-s', targetDevice, 'shell', 'am', 'force-stop', packageId])
+        .catch(() => {});
+
       const launchResult = await this.adbService.execAdb([
         '-s',
         targetDevice,

@@ -1,0 +1,60 @@
+{
+  "name": "unity-wireless-deployer-ide",
+  "displayName": "Wireless Android Deployer",
+  "description": "Universal Wireless Android Deployer sidebar panel in Antigravity IDE (next to Explorer and Search) for Unity, Gradle, Capacitor, and Flutter.",
+  "version": "1.0.0",
+  "publisher": "bhavesh",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onView:unityWirelessDeployer.panel",
+    "onCommand:unityWirelessDeployer.openPanel",
+    "onCommand:unityWirelessDeployer.refresh"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "unity-wireless-deployer",
+          "title": "Wireless Android Deployer",
+          "icon": "media/activity-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "unity-wireless-deployer": [
+        {
+          "type": "webview",
+          "id": "unityWirelessDeployer.panel",
+          "name": "Wireless Android Deployer"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "unityWirelessDeployer.openPanel",
+        "title": "Wireless Android Deployer: Open Panel",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "unityWirelessDeployer.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "unityWirelessDeployer.refresh",
+          "when": "view == unityWirelessDeployer.panel",
+          "group": "navigation"
+        }
+      ]
+    }
+  }
+}

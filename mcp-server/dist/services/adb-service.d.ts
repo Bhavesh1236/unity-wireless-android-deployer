@@ -26,6 +26,8 @@ export declare class AdbService {
     private getExeName;
     private static isWirelessSerial;
     private resolveFromSdkRoot;
+    private getUnityHubEditorDirs;
+    private getAndroidSdkCandidates;
     private findExecutableInPath;
     private detectAdb;
     getDetectionInfo(forceRedetect?: boolean): AdbDetectionResult;

@@ -5,11 +5,15 @@ import * as path from 'node:path';
 import { findNewestFile, resolveBuildOutputPath, sanitizeProductName, } from '../utils/path-helpers.js';
 export class AndroidProjectService {
     getDefaultWorkspaceRoots() {
+        const home = os.homedir();
         const roots = [
             process.env.ANDROID_PROJECTS_DIR,
-            'D:\\android',
-            'D:\\AndroidProjects',
-            path.join(os.homedir(), 'AndroidStudioProjects'),
+            ...(process.platform === 'win32' ? ['D:\\android', 'D:\\AndroidProjects'] : []),
+            path.join(home, 'AndroidStudioProjects'),
+            path.join(home, 'Projects'),
+            path.join(home, 'Developer'),
+            path.join(home, 'Documents', 'Projects'),
+            path.join(home, 'Documents', 'GitHub'),
         ].filter((r) => Boolean(r && fs.existsSync(r)));
         return [...new Set(roots.map((r) => path.resolve(r)))];
     }
@@ -19,26 +23,81 @@ export class AndroidProjectService {
             return envJavaHome;
         }
         const candidates = [];
-        const msJdkDir = 'C:\\Program Files\\Microsoft';
-        if (fs.existsSync(msJdkDir)) {
+        const scanJdkFolder = (parentDir, nestedSubdir = '') => {
+            if (!fs.existsSync(parentDir))
+                return;
             try {
-                const jdks = fs
-                    .readdirSync(msJdkDir)
-                    .filter((name) => /^jdk-(17|21|23|25)/i.test(name))
+                const dirs = fs
+                    .readdirSync(parentDir, { withFileTypes: true })
+                    .filter((d) => d.isDirectory())
+                    .map((d) => d.name)
                     .sort((a, b) => {
-                    // Prefer JDK 21, then 17, then others
-                    const score = (n) => (n.startsWith('jdk-21') ? 3 : n.startsWith('jdk-17') ? 2 : 1);
-                    return score(b) - score(a);
+                    const rank = (n) => /\b21\b|jdk-21/i.test(n) ? 4 : /\b23\b|jdk-23/i.test(n) ? 3 : /\b17\b|jdk-17/i.test(n) ? 2 : 1;
+                    return rank(b) - rank(a);
                 });
-                for (const jdk of jdks) {
-                    candidates.push(path.join(msJdkDir, jdk));
+                for (const dir of dirs) {
+                    candidates.push(nestedSubdir ? path.join(parentDir, dir, nestedSubdir) : path.join(parentDir, dir));
                 }
             }
             catch {
                 // Ignore
             }
+        };
+        if (process.platform === 'win32') {
+            scanJdkFolder('C:\\Program Files\\Microsoft');
+            scanJdkFolder('C:\\Program Files\\Eclipse Adoptium');
+            scanJdkFolder('C:\\Program Files\\Java');
+            scanJdkFolder(path.join(os.homedir(), '.jdks'));
+            scanJdkFolder(path.join(os.homedir(), '.gradle', 'jdks'));
+            candidates.push('C:\\Program Files\\Android\\Android Studio\\jbr', 'C:\\Program Files\\Java\\jdk-21', 'C:\\Program Files\\Java\\jdk-17');
+            const unityHubDir = 'C:\\Program Files\\Unity\\Hub\\Editor';
+            if (fs.existsSync(unityHubDir)) {
+                try {
+                    for (const ver of fs.readdirSync(unityHubDir).sort().reverse()) {
+                        candidates.push(path.join(unityHubDir, ver, 'Editor', 'Data', 'PlaybackEngines', 'AndroidPlayer', 'OpenJDK'));
+                    }
+                }
+                catch {
+                    // Ignore
+                }
+            }
         }
-        candidates.push('C:\\Program Files\\Android\\Android Studio\\jbr', 'C:\\Program Files\\Java\\jdk-21', 'C:\\Program Files\\Java\\jdk-17');
+        else if (process.platform === 'darwin') {
+            candidates.push('/Applications/Android Studio.app/Contents/jbr/Contents/Home', '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home', '/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home', '/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home', '/usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home', '/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home');
+            scanJdkFolder('/Library/Java/JavaVirtualMachines', path.join('Contents', 'Home'));
+            scanJdkFolder(path.join(os.homedir(), 'Library', 'Java', 'JavaVirtualMachines'), path.join('Contents', 'Home'));
+            scanJdkFolder(path.join(os.homedir(), '.jdks'), path.join('Contents', 'Home'));
+            scanJdkFolder(path.join(os.homedir(), '.jdks'));
+            scanJdkFolder(path.join(os.homedir(), '.gradle', 'jdks'), path.join('Contents', 'Home'));
+            scanJdkFolder(path.join(os.homedir(), '.gradle', 'jdks'));
+            const macUnityHub = '/Applications/Unity/Hub/Editor';
+            if (fs.existsSync(macUnityHub)) {
+                try {
+                    for (const ver of fs.readdirSync(macUnityHub).sort().reverse()) {
+                        candidates.push(path.join(macUnityHub, ver, 'PlaybackEngines', 'AndroidPlayer', 'OpenJDK'), path.join(macUnityHub, ver, 'Unity.app', 'Contents', 'PlaybackEngines', 'AndroidPlayer', 'OpenJDK'));
+                    }
+                }
+                catch {
+                    // Ignore
+                }
+            }
+        }
+        else {
+            scanJdkFolder('/usr/lib/jvm');
+            scanJdkFolder(path.join(os.homedir(), '.jdks'));
+            scanJdkFolder(path.join(os.homedir(), '.gradle', 'jdks'));
+            const linuxUnityHub = path.join(os.homedir(), 'Unity', 'Hub', 'Editor');
+            if (fs.existsSync(linuxUnityHub)) {
+                try {
+                    for (const ver of fs.readdirSync(linuxUnityHub).sort().reverse()) {
+                        candidates.push(path.join(linuxUnityHub, ver, 'Editor', 'Data', 'PlaybackEngines', 'AndroidPlayer', 'OpenJDK'));
+                    }
+                }
+                catch {
+                    // Ignore
+                }
+            }
+        }
         for (const cand of candidates) {
             if (fs.existsSync(path.join(cand, 'bin', this.javaExeName()))) {
                 return cand;
@@ -49,19 +108,31 @@ export class AndroidProjectService {
     findFlutterExecutable() {
         const exeName = process.platform === 'win32' ? 'flutter.bat' : 'flutter';
         const envPath = process.env.PATH || '';
-        for (const rawDir of envPath.split(path.delimiter)) {
-            const dir = rawDir.trim();
-            if (!dir)
-                continue;
+        const pathDirs = envPath.split(path.delimiter).map((d) => d.trim()).filter(Boolean);
+        if (process.platform === 'darwin') {
+            pathDirs.push('/opt/homebrew/bin', '/usr/local/bin');
+        }
+        for (const dir of pathDirs) {
             const cand = path.join(dir, exeName);
             if (fs.existsSync(cand))
                 return cand;
         }
+        const home = os.homedir();
         const directCandidates = [
             process.env.FLUTTER_ROOT ? path.join(process.env.FLUTTER_ROOT, 'bin', exeName) : '',
-            path.join('D:\\android\\Flutter\\flutter\\bin', exeName),
-            path.join('C:\\src\\flutter\\bin', exeName),
-            path.join('C:\\flutter\\bin', exeName),
+            ...(process.platform === 'win32'
+                ? [
+                    path.join('D:\\android\\Flutter\\flutter\\bin', exeName),
+                    path.join('C:\\src\\flutter\\bin', exeName),
+                    path.join('C:\\flutter\\bin', exeName),
+                ]
+                : [
+                    path.join(home, 'development', 'flutter', 'bin', exeName),
+                    path.join(home, 'flutter', 'bin', exeName),
+                    path.join(home, 'fvm', 'default', 'bin', exeName),
+                    path.join('/opt/homebrew/Caskroom/flutter/latest/flutter/bin', exeName),
+                    path.join('/usr/local/flutter/bin', exeName),
+                ]),
         ].filter(Boolean);
         for (const cand of directCandidates) {
             if (fs.existsSync(cand))
@@ -286,7 +357,7 @@ export class AndroidProjectService {
             buildSystemLabel,
         };
     }
-    findBuiltArtifact(searchDirs, ext) {
+    findBuiltArtifact(searchDirs, ext, stopOnFirstSignedDir = false) {
         let best = null;
         for (const dir of searchDirs) {
             if (!fs.existsSync(dir))
@@ -301,12 +372,77 @@ export class AndroidProjectService {
                 if (!best || signedScore > best.signedScore || (signedScore === best.signedScore && stat.mtimeMs > best.mtime)) {
                     best = { path: found, mtime: stat.mtimeMs, signedScore };
                 }
+                if (stopOnFirstSignedDir && signedScore === 1) {
+                    return found;
+                }
             }
             catch {
                 // Ignore
             }
         }
         return best ? best.path : null;
+    }
+    findCapacitorRoot(projectPath, gradleRoot) {
+        const candidates = [projectPath, path.resolve(gradleRoot, '..')];
+        for (const dir of candidates) {
+            if (fs.existsSync(path.join(dir, 'capacitor.config.ts')) ||
+                fs.existsSync(path.join(dir, 'capacitor.config.json')) ||
+                fs.existsSync(path.join(dir, 'capacitor.config.mjs'))) {
+                return dir;
+            }
+        }
+        return null;
+    }
+    resolveNodeTool(binName) {
+        const candidates = [path.join(path.dirname(process.execPath), binName)];
+        for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+            const trimmed = dir.trim();
+            if (trimmed)
+                candidates.push(path.join(trimmed, binName));
+        }
+        if (process.platform === 'win32') {
+            candidates.push(path.join('C:\\Program Files\\nodejs', binName));
+        }
+        else {
+            candidates.push(path.join('/opt/homebrew/bin', binName), path.join('/usr/local/bin', binName));
+            const nvmDir = path.join(os.homedir(), '.nvm', 'versions', 'node');
+            if (fs.existsSync(nvmDir)) {
+                try {
+                    for (const ver of fs.readdirSync(nvmDir).sort().reverse()) {
+                        candidates.push(path.join(nvmDir, ver, 'bin', binName));
+                    }
+                }
+                catch {
+                    // Ignore
+                }
+            }
+        }
+        for (const cand of candidates) {
+            if (fs.existsSync(cand))
+                return cand;
+        }
+        return binName;
+    }
+    resolveNpmExecutable() {
+        return this.resolveNodeTool(process.platform === 'win32' ? 'npm.cmd' : 'npm');
+    }
+    resolveCapCommand(capacitorRoot) {
+        const binName = process.platform === 'win32' ? 'cap.cmd' : 'cap';
+        const localCap = path.join(capacitorRoot, 'node_modules', '.bin', binName);
+        if (fs.existsSync(localCap)) {
+            return { command: localCap, prefixArgs: [] };
+        }
+        const npxBin = this.resolveNodeTool(process.platform === 'win32' ? 'npx.cmd' : 'npx');
+        return { command: npxBin, prefixArgs: ['--no-install', 'cap'] };
+    }
+    wrapCommandForPlatform(command, args) {
+        if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(command)) {
+            return {
+                command: 'cmd.exe',
+                args: ['/d', '/c', command, ...args],
+            };
+        }
+        return { command, args };
     }
     async listAndroidProjects() {
         const results = [];
@@ -453,16 +589,28 @@ export class AndroidProjectService {
         }
         const logPath = path.join(logDir, 'deployer-build.log');
         const childEnv = { ...process.env };
+        const pathKey = Object.keys(childEnv).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+        const extraPathDirs = [path.dirname(process.execPath)];
+        if (process.platform === 'darwin') {
+            extraPathDirs.push('/opt/homebrew/bin', '/usr/local/bin');
+        }
+        childEnv[pathKey] = `${extraPathDirs.join(path.delimiter)}${path.delimiter}${childEnv[pathKey] || ''}`;
         const javaHome = this.findJavaHome();
         if (javaHome) {
             childEnv.JAVA_HOME = javaHome;
-            const pathKey = Object.keys(childEnv).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
             childEnv[pathKey] = `${path.join(javaHome, 'bin')}${path.delimiter}${childEnv[pathKey] || ''}`;
         }
+        const platformDefaultSdk = process.platform === 'win32'
+            ? process.env.LOCALAPPDATA
+                ? path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk')
+                : ''
+            : process.platform === 'darwin'
+                ? path.join(os.homedir(), 'Library', 'Android', 'sdk')
+                : path.join(os.homedir(), 'Android', 'Sdk');
         const normalizedSdk = (sdkRoot && fs.existsSync(path.join(sdkRoot, 'platforms')) ? sdkRoot : '') ||
             process.env.ANDROID_HOME ||
             process.env.ANDROID_SDK_ROOT ||
-            (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk') : '');
+            platformDefaultSdk;
         if (normalizedSdk && fs.existsSync(normalizedSdk)) {
             childEnv.ANDROID_HOME = normalizedSdk;
             childEnv.ANDROID_SDK_ROOT = normalizedSdk;
@@ -473,7 +621,7 @@ export class AndroidProjectService {
         if (info.projectType === 'flutter') {
             const flutterBin = this.findFlutterExecutable();
             if (!flutterBin) {
-                throw new Error('Flutter CLI (flutter.bat) was not found in PATH, FLUTTER_ROOT, or D:\\android\\Flutter.');
+                throw new Error('Flutter CLI was not found in PATH, FLUTTER_ROOT, or standard Flutter install directories.');
             }
             workingDir = info.projectPath;
             const subCmd = options.buildAppBundle ? 'appbundle' : 'apk';
@@ -493,7 +641,7 @@ export class AndroidProjectService {
             const taskBase = options.buildAppBundle ? 'bundle' : 'assemble';
             const taskSuffix = variant === 'release' ? 'Release' : 'Debug';
             const gradleTask = `:${appModule}:${taskBase}${taskSuffix}`;
-            const wrapperName = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+            const wrapperName = process.platform === 'win32' ? 'gradlew.bat' : 'gradlew';
             const wrapperPath = path.join(gradleRoot, wrapperName);
             if (fs.existsSync(wrapperPath)) {
                 if (process.platform === 'win32') {
@@ -501,6 +649,12 @@ export class AndroidProjectService {
                     args = ['/d', '/c', wrapperPath, gradleTask, '--console=plain'];
                 }
                 else {
+                    try {
+                        fs.chmodSync(wrapperPath, 0o755);
+                    }
+                    catch {
+                        // Ignore chmod error on read-only FS
+                    }
                     command = wrapperPath;
                     args = [gradleTask, '--console=plain'];
                 }
@@ -514,7 +668,67 @@ export class AndroidProjectService {
             }
         }
         const startTime = Date.now();
-        const { exitCode, combinedLog } = await this.runBuildCommand(command, args, workingDir, childEnv);
+        let combinedLog = '';
+        // For Capacitor projects, always rebuild the web bundle (e.g. `npm run build`)
+        // and sync it into the Android native project (`cap sync android`) before Gradle builds,
+        // so Gradle never packages stale web assets.
+        if (info.projectType === 'capacitor') {
+            const capacitorRoot = this.findCapacitorRoot(info.projectPath, gradleRoot);
+            if (capacitorRoot) {
+                const pkgJsonPath = path.join(capacitorRoot, 'package.json');
+                let hasBuildScript = false;
+                if (fs.existsSync(pkgJsonPath)) {
+                    try {
+                        const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+                        hasBuildScript = Boolean(pkg?.scripts && typeof pkg.scripts.build === 'string' && pkg.scripts.build.trim());
+                    }
+                    catch {
+                        // Ignore malformed package.json
+                    }
+                }
+                if (hasBuildScript) {
+                    const npmCmd = this.wrapCommandForPlatform(this.resolveNpmExecutable(), ['run', 'build']);
+                    combinedLog += `=== [Capacitor Web Build] ${npmCmd.command} ${npmCmd.args.join(' ')} (cwd: ${capacitorRoot}) ===\n`;
+                    const webRes = await this.runBuildCommand(npmCmd.command, npmCmd.args, capacitorRoot, childEnv);
+                    combinedLog += `${webRes.combinedLog}\n`;
+                    if (webRes.exitCode !== 0) {
+                        const durationSeconds = Math.round((Date.now() - startTime) / 1000);
+                        fs.writeFileSync(logPath, combinedLog, 'utf8');
+                        const tailLines = combinedLog.split(/\r?\n/).slice(-45).join('\n');
+                        return {
+                            success: false,
+                            outputPath: options.outputPath || '',
+                            logPath,
+                            durationSeconds,
+                            projectType: info.projectType,
+                            errorOutput: tailLines || `Web build exited with code ${webRes.exitCode}`,
+                        };
+                    }
+                }
+                const capTool = this.resolveCapCommand(capacitorRoot);
+                const capCmd = this.wrapCommandForPlatform(capTool.command, [...capTool.prefixArgs, 'sync', 'android']);
+                combinedLog += `=== [Capacitor Sync] ${capCmd.command} ${capCmd.args.join(' ')} (cwd: ${capacitorRoot}) ===\n`;
+                const syncRes = await this.runBuildCommand(capCmd.command, capCmd.args, capacitorRoot, childEnv);
+                combinedLog += `${syncRes.combinedLog}\n`;
+                if (syncRes.exitCode !== 0) {
+                    const durationSeconds = Math.round((Date.now() - startTime) / 1000);
+                    fs.writeFileSync(logPath, combinedLog, 'utf8');
+                    const tailLines = combinedLog.split(/\r?\n/).slice(-45).join('\n');
+                    return {
+                        success: false,
+                        outputPath: options.outputPath || '',
+                        logPath,
+                        durationSeconds,
+                        projectType: info.projectType,
+                        errorOutput: tailLines || `Capacitor sync exited with code ${syncRes.exitCode}`,
+                    };
+                }
+            }
+        }
+        combinedLog += `=== [Android Build] ${command} ${args.join(' ')} (cwd: ${workingDir}) ===\n`;
+        const gradleRes = await this.runBuildCommand(command, args, workingDir, childEnv);
+        combinedLog += gradleRes.combinedLog;
+        const exitCode = gradleRes.exitCode;
         const durationSeconds = Math.round((Date.now() - startTime) / 1000);
         fs.writeFileSync(logPath, combinedLog, 'utf8');
         if (exitCode !== 0) {
@@ -537,7 +751,7 @@ export class AndroidProjectService {
                 path.join(gradleRoot, appModule, 'build', 'outputs', options.buildAppBundle ? 'bundle' : 'apk', variant),
                 path.join(gradleRoot, appModule, 'build', 'outputs', options.buildAppBundle ? 'bundle' : 'apk'),
             ];
-        const builtArtifact = this.findBuiltArtifact(searchDirs, `.${extension}`);
+        const builtArtifact = this.findBuiltArtifact(searchDirs, `.${extension}`, true);
         if (!builtArtifact || !fs.existsSync(builtArtifact)) {
             return {
                 success: false,
