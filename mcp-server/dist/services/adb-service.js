@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import * as crypto from 'node:crypto';
+import * as dns from 'node:dns/promises';
 import * as fs from 'node:fs';
+import * as net from 'node:net';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -482,44 +484,438 @@ export class AdbService {
             };
         }
     }
-    async pairDevice(ip, port, code) {
-        const target = `${ip}:${port}`;
+    static parseAdbMdnsOutput(stdout) {
+        const endpoints = [];
+        for (const rawLine of stdout.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line)
+                continue;
+            const serviceType = line.includes('_adb-tls-pairing._tcp')
+                ? '_adb-tls-pairing._tcp'
+                : line.includes('_adb-tls-connect._tcp')
+                    ? '_adb-tls-connect._tcp'
+                    : null;
+            if (!serviceType)
+                continue;
+            const addrMatch = line.match(/(\d{1,3}(?:\.\d{1,3}){3}):(\d+)/);
+            if (!addrMatch)
+                continue;
+            const instanceName = line.split(/\s+/)[0] || addrMatch[0];
+            endpoints.push({
+                instanceName,
+                serviceType,
+                ip: addrMatch[1],
+                port: parseInt(addrMatch[2], 10),
+                source: 'adb-mdns',
+            });
+        }
+        return endpoints;
+    }
+    browseDnsSd(serviceType, matchInstance, timeoutMs = 1000) {
+        return new Promise((resolve) => {
+            const active = new Set();
+            let settled = false;
+            const finish = () => {
+                if (settled)
+                    return;
+                settled = true;
+                resolve(Array.from(active));
+            };
+            let proc;
+            try {
+                proc = spawn('dns-sd', ['-B', serviceType, 'local.'], { windowsHide: true });
+            }
+            catch {
+                finish();
+                return;
+            }
+            let buffer = '';
+            const timer = setTimeout(() => {
+                proc.kill('SIGTERM');
+                finish();
+            }, timeoutMs);
+            proc.stdout?.on('data', (chunk) => {
+                buffer += chunk.toString('utf8');
+                const lines = buffer.split(/\r?\n/);
+                buffer = lines.pop() ?? '';
+                for (const line of lines) {
+                    const match = line.match(/^\S+\s+(Add|Rmv)\s+\d+\s+\d+\s+\S+\s+\S+\s+(.+?)\s*$/);
+                    if (!match)
+                        continue;
+                    const action = match[1];
+                    const instance = match[2].trim();
+                    if (action === 'Add') {
+                        active.add(instance);
+                        if (matchInstance && instance.includes(matchInstance)) {
+                            clearTimeout(timer);
+                            proc.kill('SIGTERM');
+                            finish();
+                            return;
+                        }
+                    }
+                    else {
+                        active.delete(instance);
+                    }
+                }
+            });
+            proc.on('error', () => {
+                clearTimeout(timer);
+                finish();
+            });
+            proc.on('close', () => {
+                clearTimeout(timer);
+                finish();
+            });
+        });
+    }
+    lookupDnsSd(instanceName, serviceType, timeoutMs = 1500) {
+        return new Promise((resolve) => {
+            let stdout = '';
+            let settled = false;
+            let killAfterTxtTimer = null;
+            let proc;
+            const parseAndFinish = () => {
+                if (settled)
+                    return;
+                settled = true;
+                if (killAfterTxtTimer)
+                    clearTimeout(killAfterTxtTimer);
+                const reachMatch = stdout.match(/can be reached at\s+([^\s:]+):(\d+)/i);
+                if (!reachMatch) {
+                    resolve(null);
+                    return;
+                }
+                const host = reachMatch[1].replace(/\.$/, '');
+                const port = parseInt(reachMatch[2], 10);
+                const unescapeTxt = (v) => v.replace(/\\([ \\])/g, '$1').trim();
+                const givenMatch = stdout.match(/(?:^|\s)given_name=((?:\\.|[^\s])+)/);
+                const nameMatch = stdout.match(/(?:^|\s)name=((?:\\.|[^\s])+)/);
+                const serialMatch = stdout.match(/(?:^|\s)serial=([^\s]+)/);
+                const rawName = givenMatch?.[1] || nameMatch?.[1];
+                resolve({
+                    host,
+                    port,
+                    deviceName: rawName ? unescapeTxt(rawName) : undefined,
+                    serial: serialMatch?.[1],
+                });
+            };
+            try {
+                proc = spawn('dns-sd', ['-L', instanceName, serviceType, 'local.'], { windowsHide: true });
+            }
+            catch {
+                resolve(null);
+                return;
+            }
+            const timer = setTimeout(() => {
+                proc.kill('SIGTERM');
+                parseAndFinish();
+            }, timeoutMs);
+            proc.stdout?.on('data', (chunk) => {
+                stdout += chunk.toString('utf8');
+                if (/can be reached at\s+[^\s:]+:\d+/i.test(stdout) && !killAfterTxtTimer) {
+                    // Wait briefly for the TXT record line that follows "can be reached at"
+                    killAfterTxtTimer = setTimeout(() => {
+                        clearTimeout(timer);
+                        proc.kill('SIGTERM');
+                        parseAndFinish();
+                    }, 80);
+                }
+            });
+            proc.on('error', () => {
+                clearTimeout(timer);
+                parseAndFinish();
+            });
+            proc.on('close', () => {
+                clearTimeout(timer);
+                parseAndFinish();
+            });
+        });
+    }
+    async resolveMdnsHostIpv4(host) {
         try {
-            const result = await this.execAdb(['pair', target, code], { timeoutMs: 15000 });
+            const res = await dns.lookup(host, { family: 4 });
+            if (res.address && !res.address.startsWith('127.')) {
+                return res.address;
+            }
+        }
+        catch {
+            // Fallback to dns-sd -G v4
+        }
+        return new Promise((resolve) => {
+            let stdout = '';
+            let settled = false;
+            const finish = (ip) => {
+                if (settled)
+                    return;
+                settled = true;
+                resolve(ip);
+            };
+            let proc;
+            try {
+                proc = spawn('dns-sd', ['-G', 'v4', host], { windowsHide: true });
+            }
+            catch {
+                finish(null);
+                return;
+            }
+            const timer = setTimeout(() => {
+                proc.kill('SIGTERM');
+                finish(null);
+            }, 1000);
+            proc.stdout?.on('data', (chunk) => {
+                stdout += chunk.toString('utf8');
+                for (const line of stdout.split(/\r?\n/)) {
+                    const match = line.match(/\bAdd\b.*\s(\d{1,3}(?:\.\d{1,3}){3})\s/);
+                    if (match && !match[1].startsWith('127.') && match[1] !== '0.0.0.0') {
+                        clearTimeout(timer);
+                        proc.kill('SIGTERM');
+                        finish(match[1]);
+                        return;
+                    }
+                }
+            });
+            proc.on('error', () => {
+                clearTimeout(timer);
+                finish(null);
+            });
+            proc.on('close', () => {
+                clearTimeout(timer);
+                finish(null);
+            });
+        });
+    }
+    async discoverMdnsServices(serviceTypes = ['_adb-tls-pairing._tcp', '_adb-tls-connect._tcp'], matchInstance) {
+        const results = [];
+        const seen = new Set();
+        const addEndpoint = (ep) => {
+            const key = `${ep.serviceType}|${ep.ip}:${ep.port}`;
+            if (seen.has(key))
+                return;
+            seen.add(key);
+            results.push(ep);
+        };
+        const adbMdns = await this.execAdb(['mdns', 'services'], { timeoutMs: 4000 }).catch(() => ({
+            stdout: '',
+            stderr: '',
+            exitCode: 1,
+        }));
+        for (const ep of AdbService.parseAdbMdnsOutput(adbMdns.stdout)) {
+            if (serviceTypes.includes(ep.serviceType)) {
+                addEndpoint(ep);
+            }
+        }
+        // macOS ADB (platform-tools 37+) uses adb discovery which can miss mDNS on macOS;
+        // query Apple's native mDNSResponder via dns-sd as a reliable companion source.
+        if (process.platform === 'darwin') {
+            const browseGroups = await Promise.all(serviceTypes.map(async (serviceType) => ({
+                serviceType,
+                instances: await this.browseDnsSd(serviceType, matchInstance),
+            })));
+            await Promise.all(browseGroups.flatMap(({ serviceType, instances }) => instances.map(async (instanceName) => {
+                if (matchInstance && !instanceName.includes(matchInstance))
+                    return;
+                const resolved = await this.lookupDnsSd(instanceName, serviceType);
+                if (!resolved)
+                    return;
+                const ip = await this.resolveMdnsHostIpv4(resolved.host);
+                if (!ip)
+                    return;
+                addEndpoint({
+                    instanceName,
+                    serviceType,
+                    ip,
+                    port: resolved.port,
+                    deviceName: resolved.deviceName,
+                    serial: resolved.serial,
+                    source: 'bonjour',
+                });
+            })));
+        }
+        return results;
+    }
+    probeTcpReachability(ip, port, timeoutMs = 2500) {
+        return new Promise((resolve) => {
+            const socket = net.createConnection({ host: ip, port });
+            let settled = false;
+            const done = (status) => {
+                if (settled)
+                    return;
+                settled = true;
+                socket.destroy();
+                resolve(status);
+            };
+            socket.setTimeout(timeoutMs);
+            socket.once('connect', () => done('open'));
+            socket.once('timeout', () => done('timeout'));
+            socket.once('error', (err) => {
+                if (err.code === 'ECONNREFUSED')
+                    done('refused');
+                else
+                    done(err.code || err.message);
+            });
+        });
+    }
+    static normalizeIpAndPort(rawIp, rawPort) {
+        let ip = rawIp.trim();
+        let port = rawPort !== undefined ? Number(rawPort) : NaN;
+        const ipPortMatch = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/);
+        if (ipPortMatch) {
+            ip = ipPortMatch[1];
+            if (!Number.isFinite(port) || port <= 0) {
+                port = parseInt(ipPortMatch[2], 10);
+            }
+        }
+        return { ip, port };
+    }
+    async pairDevice(ip, port, code) {
+        const parsed = AdbService.normalizeIpAndPort(ip, port);
+        const cleanIp = parsed.ip;
+        const cleanPort = parsed.port;
+        const cleanCode = String(code).replace(/[\s-]+/g, '').trim();
+        if (!cleanIp || !Number.isFinite(cleanPort) || cleanPort <= 0 || cleanPort > 65535 || !cleanCode) {
+            return {
+                success: false,
+                ip: cleanIp,
+                message: 'Invalid pairing inputs. Enter Device IP, valid Pairing Port (1-65535), and 6-digit Code.',
+            };
+        }
+        const target = `${cleanIp}:${cleanPort}`;
+        try {
+            const result = await this.execAdb(['pair', target, cleanCode], { timeoutMs: 15000 });
             const text = `${result.stdout}\n${result.stderr}`;
             if (text.includes('Successfully paired')) {
+                // On macOS, ADB does not reliably auto-connect after pairing; discover _adb-tls-connect._tcp and connect now.
+                let connectAddr;
+                let connectPort;
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    if (attempt > 0)
+                        await new Promise((r) => setTimeout(r, 800));
+                    const devices = await this.listDevices().catch(() => []);
+                    const autoConnected = devices.find((d) => d.isWireless && d.state === 'device' && d.serial.startsWith(`${cleanIp}:`));
+                    if (autoConnected) {
+                        const p = parseInt(autoConnected.serial.split(':')[1] || '', 10);
+                        connectAddr = autoConnected.serial;
+                        connectPort = Number.isFinite(p) ? p : undefined;
+                        break;
+                    }
+                    const services = await this.discoverMdnsServices(['_adb-tls-connect._tcp']);
+                    const match = services.find((s) => s.serviceType === '_adb-tls-connect._tcp' && s.ip === cleanIp);
+                    if (match) {
+                        const conn = await this.connectDevice(match.ip, match.port);
+                        if (conn.success) {
+                            connectAddr = conn.fullAddress;
+                            connectPort = match.port;
+                            break;
+                        }
+                    }
+                }
+                if (connectAddr) {
+                    return {
+                        success: true,
+                        ip: cleanIp,
+                        connected: true,
+                        connectAddress: connectAddr,
+                        connectPort,
+                        message: `Paired and connected wirelessly to ${connectAddr}!`,
+                    };
+                }
                 return {
                     success: true,
-                    ip,
-                    message: `Successfully paired with ${target}. Next, look at 'IP address & Port' on your Android device and connect using that port.`,
+                    ip: cleanIp,
+                    connected: false,
+                    message: `Successfully paired with ${target}. Next, check 'IP address & Port' on the Wireless debugging screen and connect using that port.`,
                 };
+            }
+            const [probe, discovered] = await Promise.all([
+                this.probeTcpReachability(cleanIp, cleanPort),
+                this.discoverMdnsServices(),
+            ]);
+            const pairingHints = discovered
+                .filter((d) => d.serviceType === '_adb-tls-pairing._tcp')
+                .map((d) => ({ ip: d.ip, port: d.port }));
+            const connectHints = discovered
+                .filter((d) => d.serviceType === '_adb-tls-connect._tcp')
+                .map((d) => ({ ip: d.ip, port: d.port, deviceName: d.deviceName }));
+            const reasons = [];
+            if (probe === 'refused') {
+                reasons.push(`Connection refused by ${target} — the pairing dialog may have closed or the port changed. Keep 'Pair device with pairing code' open on your phone.`);
+            }
+            else if (probe === 'timeout' || probe === 'ENETUNREACH' || probe === 'EHOSTUNREACH') {
+                reasons.push(`Cannot reach ${target} from this Mac (${probe}). Verify the phone IP, ensure same Wi-Fi without AP/client isolation, and check macOS System Settings → Privacy & Security → Local Network.`);
             }
             else {
-                return {
-                    success: false,
-                    ip,
-                    message: `Pairing with ${target} failed: ${text.trim()}`,
-                };
+                reasons.push(text.trim() || `Pairing with ${target} failed.`);
             }
+            if (pairingHints.length > 0) {
+                reasons.push(`Active pairing service detected on Wi-Fi: ${pairingHints.map((p) => `${p.ip}:${p.port}`).join(', ')}.`);
+            }
+            else if (connectHints.length > 0) {
+                reasons.push(`Phone detected on Wi-Fi at ${connectHints.map((c) => `${c.ip}${c.deviceName ? ` (${c.deviceName})` : ''}`).join(', ')}.`);
+            }
+            return {
+                success: false,
+                ip: cleanIp,
+                message: `Pairing with ${target} failed: ${reasons.join(' ')}`,
+                discoveredPairing: pairingHints,
+                discoveredConnect: connectHints,
+            };
         }
         catch (err) {
             return {
                 success: false,
-                ip,
+                ip: cleanIp,
                 message: `Pairing error: ${err.message}`,
             };
         }
     }
     async connectDevice(ip, port = 5555) {
-        const fullAddress = ip.includes(':') ? ip : `${ip}:${port}`;
+        const hasExplicitPort = ip.includes(':') || port !== 5555;
+        const parsed = AdbService.normalizeIpAndPort(ip, port);
+        const cleanIp = parsed.ip;
+        const cleanPort = Number.isFinite(parsed.port) && parsed.port > 0 ? parsed.port : 5555;
+        const fullAddress = `${cleanIp}:${cleanPort}`;
         try {
             const result = await this.execAdb(['connect', fullAddress]);
             const text = `${result.stdout}\n${result.stderr}`;
             const isConnected = text.includes('connected to') || text.includes('already connected');
+            if (isConnected) {
+                return {
+                    success: true,
+                    message: text.trim() || `Connected to ${fullAddress}`,
+                    fullAddress,
+                    port: cleanPort,
+                };
+            }
+            // If default port 5555 failed, check mDNS for Android 11+ Wireless Debugging dynamic port on the same IP.
+            if (!hasExplicitPort) {
+                const services = await this.discoverMdnsServices(['_adb-tls-connect._tcp']);
+                const mdnsMatch = services.find((s) => s.serviceType === '_adb-tls-connect._tcp' && s.ip === cleanIp);
+                if (mdnsMatch && mdnsMatch.port !== cleanPort) {
+                    const mdnsAddr = `${mdnsMatch.ip}:${mdnsMatch.port}`;
+                    const retry = await this.execAdb(['connect', mdnsAddr]);
+                    const retryText = `${retry.stdout}\n${retry.stderr}`;
+                    const retryOk = retryText.includes('connected to') || retryText.includes('already connected');
+                    if (retryOk) {
+                        return {
+                            success: true,
+                            message: retryText.trim() || `Connected to ${mdnsAddr}`,
+                            fullAddress: mdnsAddr,
+                            port: mdnsMatch.port,
+                        };
+                    }
+                    return {
+                        success: false,
+                        message: `${retryText.trim() || text.trim()} (discovered wireless port ${mdnsAddr}; if not paired yet, pair first).`,
+                        fullAddress: mdnsAddr,
+                        port: mdnsMatch.port,
+                    };
+                }
+            }
             return {
-                success: isConnected,
-                message: text.trim() || (isConnected ? `Connected to ${fullAddress}` : `Failed to connect to ${fullAddress}`),
+                success: false,
+                message: text.trim() || `Failed to connect to ${fullAddress}`,
                 fullAddress,
+                port: cleanPort,
             };
         }
         catch (err) {
@@ -527,6 +923,7 @@ export class AdbService {
                 success: false,
                 message: `Connection error: ${err.message}`,
                 fullAddress,
+                port: cleanPort,
             };
         }
     }
@@ -634,37 +1031,44 @@ export class AdbService {
             this.qrSessions.delete(sessionId);
             return { status: 'expired', message: 'QR code expired. Generate a new QR code to try again.' };
         }
-        const mdnsOut = await this.execAdb(['mdns', 'services'], { timeoutMs: 8000 });
-        const lines = mdnsOut.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        if (session.status === 'waiting') {
-            for (const line of lines) {
-                if (!line.includes('_adb-tls-pairing._tcp') || !line.includes(session.serviceName))
-                    continue;
-                const addrMatch = line.match(/(\d{1,3}(?:\.\d{1,3}){3}):(\d+)/);
-                if (!addrMatch)
-                    continue;
-                const ip = addrMatch[1];
-                const pairPort = addrMatch[2];
-                const pairRes = await this.execAdb(['pair', `${ip}:${pairPort}`, session.password], { timeoutMs: 15000 });
-                const pairText = `${pairRes.stdout}\n${pairRes.stderr}`;
-                if (pairText.includes('Successfully paired')) {
-                    session.status = 'paired';
-                    session.deviceIp = ip;
-                    break;
-                }
-                else {
-                    session.status = 'error';
-                    return { status: 'error', message: `QR pairing failed: ${pairText.trim()}` };
+        if (session.inFlight) {
+            return {
+                status: session.status,
+                message: session.status === 'paired'
+                    ? `Paired with ${session.deviceIp}. Establishing wireless ADB connection...`
+                    : 'Scanning Wi-Fi mDNS for QR pairing...',
+                deviceIp: session.deviceIp,
+            };
+        }
+        session.inFlight = true;
+        try {
+            if (session.status === 'waiting') {
+                const pairingServices = await this.discoverMdnsServices(['_adb-tls-pairing._tcp'], session.serviceName);
+                const target = pairingServices.find((s) => s.serviceType === '_adb-tls-pairing._tcp' && s.instanceName.includes(session.serviceName));
+                if (target) {
+                    const pairRes = await this.execAdb(['pair', `${target.ip}:${target.port}`, session.password], {
+                        timeoutMs: 15000,
+                    });
+                    const pairText = `${pairRes.stdout}\n${pairRes.stderr}`;
+                    if (pairText.includes('Successfully paired')) {
+                        session.status = 'paired';
+                        session.deviceIp = target.ip;
+                    }
+                    else {
+                        session.status = 'error';
+                        this.qrSessions.delete(sessionId);
+                        return {
+                            status: 'error',
+                            message: `QR pairing with ${target.ip}:${target.port} failed: ${pairText.trim() || 'Pairing rejected'}`,
+                        };
+                    }
                 }
             }
-        }
-        if (session.status === 'paired' && session.deviceIp) {
-            for (const line of lines) {
-                if (!line.includes('_adb-tls-connect._tcp'))
-                    continue;
-                const addrMatch = line.match(/(\d{1,3}(?:\.\d{1,3}){3}):(\d+)/);
-                if (addrMatch && addrMatch[1] === session.deviceIp) {
-                    const target = `${addrMatch[1]}:${addrMatch[2]}`;
+            if (session.status === 'paired' && session.deviceIp) {
+                const connectServices = await this.discoverMdnsServices(['_adb-tls-connect._tcp']);
+                const connSvc = connectServices.find((s) => s.serviceType === '_adb-tls-connect._tcp' && s.ip === session.deviceIp);
+                if (connSvc) {
+                    const target = `${connSvc.ip}:${connSvc.port}`;
                     const connRes = await this.execAdb(['connect', target], { timeoutMs: 10000 });
                     const connText = `${connRes.stdout}\n${connRes.stderr}`;
                     if (connText.includes('connected to') || connText.includes('already connected')) {
@@ -675,32 +1079,39 @@ export class AdbService {
                             message: `Paired and connected wirelessly to ${target}!`,
                             deviceIp: session.deviceIp,
                             connectAddress: target,
+                            connectPort: connSvc.port,
                         };
                     }
                 }
-            }
-            // Also check if adb already auto-connected via mDNS
-            const devices = await this.listDevices();
-            const readyWifi = devices.find((d) => d.isWireless && d.state === 'device');
-            if (readyWifi) {
-                session.status = 'connected';
-                this.qrSessions.delete(sessionId);
+                // Also check if adb already auto-connected via mDNS
+                const devices = await this.listDevices();
+                const readyWifi = devices.find((d) => d.isWireless && d.state === 'device' && d.serial.startsWith(`${session.deviceIp}:`)) ||
+                    devices.find((d) => d.isWireless && d.state === 'device');
+                if (readyWifi) {
+                    const parsedPort = parseInt(readyWifi.serial.split(':')[1] || '', 10);
+                    session.status = 'connected';
+                    this.qrSessions.delete(sessionId);
+                    return {
+                        status: 'connected',
+                        message: `Paired and connected wirelessly (${readyWifi.serial})!`,
+                        deviceIp: session.deviceIp,
+                        connectAddress: readyWifi.serial,
+                        connectPort: Number.isFinite(parsedPort) ? parsedPort : undefined,
+                    };
+                }
                 return {
-                    status: 'connected',
-                    message: `Paired and connected wirelessly (${readyWifi.serial})!`,
+                    status: 'paired',
+                    message: `Paired with ${session.deviceIp}. Waiting for wireless ADB connection...`,
                     deviceIp: session.deviceIp,
-                    connectAddress: readyWifi.serial,
                 };
             }
             return {
-                status: 'paired',
-                message: `Paired with ${session.deviceIp}. Waiting for wireless ADB connection...`,
-                deviceIp: session.deviceIp,
+                status: 'waiting',
+                message: 'Waiting for phone to scan QR code (Developer options → Wireless debugging → Pair device with QR code)...',
             };
         }
-        return {
-            status: 'waiting',
-            message: 'Waiting for phone to scan QR code (Developer options → Wireless debugging → Pair device with QR code)...',
-        };
+        finally {
+            session.inFlight = false;
+        }
     }
 }

@@ -13,6 +13,17 @@ export interface QrPairingSession {
     expiresAt: number;
     status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
     deviceIp?: string;
+    inFlight?: boolean;
+}
+export type AdbMdnsServiceType = '_adb-tls-pairing._tcp' | '_adb-tls-connect._tcp';
+export interface DiscoveredWifiEndpoint {
+    instanceName: string;
+    serviceType: AdbMdnsServiceType;
+    ip: string;
+    port: number;
+    deviceName?: string;
+    serial?: string;
+    source: 'adb-mdns' | 'bonjour';
 }
 export declare class AdbService {
     private adbPath;
@@ -56,15 +67,35 @@ export declare class AdbService {
         ip?: string;
         model?: string;
     }>;
+    private static parseAdbMdnsOutput;
+    private browseDnsSd;
+    private lookupDnsSd;
+    private resolveMdnsHostIpv4;
+    discoverMdnsServices(serviceTypes?: AdbMdnsServiceType[], matchInstance?: string): Promise<DiscoveredWifiEndpoint[]>;
+    private probeTcpReachability;
+    private static normalizeIpAndPort;
     pairDevice(ip: string, port: number, code: string): Promise<{
         success: boolean;
         message: string;
         ip: string;
+        connected?: boolean;
+        connectAddress?: string;
+        connectPort?: number;
+        discoveredPairing?: {
+            ip: string;
+            port: number;
+        }[];
+        discoveredConnect?: {
+            ip: string;
+            port: number;
+            deviceName?: string;
+        }[];
     }>;
     connectDevice(ip: string, port?: number): Promise<{
         success: boolean;
         message: string;
         fullAddress: string;
+        port?: number;
     }>;
     disconnectDevice(target?: string): Promise<{
         success: boolean;
@@ -95,5 +126,6 @@ export declare class AdbService {
         message: string;
         deviceIp?: string;
         connectAddress?: string;
+        connectPort?: number;
     }>;
 }

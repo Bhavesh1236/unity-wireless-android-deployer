@@ -99,6 +99,15 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                 _meta: SHARED_VISIBILITY,
             },
             {
+                name: 'discover_wifi_devices',
+                description: 'Discovers Android devices broadcasting Wireless Debugging pairing/connect endpoints on the local Wi-Fi network (uses ADB mDNS and macOS Bonjour dns-sd).',
+                inputSchema: {
+                    type: 'object',
+                    properties: {},
+                },
+                _meta: SHARED_VISIBILITY,
+            },
+            {
                 name: 'usb_to_wireless',
                 description: 'One-Click USB to Wireless ADB switcher: detects a USB-connected phone, switches ADB to TCP/IP port 5555, fetches the phone Wi-Fi IP address, and establishes a wireless connection.',
                 inputSchema: {

@@ -17,6 +17,7 @@ export declare function buildAnyProject(ctx: ToolContext, options: BuildOptions)
 export declare function getWindowState(ctx: ToolContext, projectPath?: string): Promise<{
     environment: EnvironmentInfo;
     devices: never[] | import("../types/index.js").AndroidDeviceInfo[];
+    wifiEndpoints: never[] | import("./adb-service.js").DiscoveredWifiEndpoint[];
     projects: ProjectSummary[];
     currentProject: import("../types/index.js").UnityProjectInfo | null;
 }>;

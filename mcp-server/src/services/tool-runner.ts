@@ -82,9 +82,10 @@ export async function buildAnyProject(ctx: ToolContext, options: BuildOptions) {
 }
 
 export async function getWindowState(ctx: ToolContext, projectPath?: string) {
-  const [projects, devices] = await Promise.all([
+  const [projects, devices, wifiEndpoints] = await Promise.all([
     listAllProjects(ctx),
     ctx.adbService.listDevices().catch(() => []),
+    ctx.adbService.discoverMdnsServices().catch(() => []),
   ]);
 
   let currentProject = projectPath ? await inspectAnyProject(ctx, projectPath) : null;
@@ -100,6 +101,7 @@ export async function getWindowState(ctx: ToolContext, projectPath?: string) {
   return {
     environment,
     devices,
+    wifiEndpoints,
     projects,
     currentProject,
   };
@@ -125,6 +127,9 @@ export async function executeTool(ctx: ToolContext, name: string, args: Record<s
 
     case 'list_devices':
       return await ctx.adbService.listDevices();
+
+    case 'discover_wifi_devices':
+      return await ctx.adbService.discoverMdnsServices();
 
     case 'usb_to_wireless':
       return await ctx.adbService.usbToWireless(args.timeoutSeconds || 15);

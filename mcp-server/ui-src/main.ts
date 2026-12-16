@@ -68,9 +68,20 @@ interface UnityProjectInfo {
   detectedTargets?: ProjectTargetCandidate[];
 }
 
+interface DiscoveredWifiEndpoint {
+  instanceName: string;
+  serviceType: '_adb-tls-pairing._tcp' | '_adb-tls-connect._tcp';
+  ip: string;
+  port: number;
+  deviceName?: string;
+  serial?: string;
+  source: 'adb-mdns' | 'bonjour';
+}
+
 interface WindowState {
   environment?: EnvironmentInfo;
   devices?: AndroidDeviceInfo[];
+  wifiEndpoints?: DiscoveredWifiEndpoint[];
   projects?: UnityProjectSummary[];
   currentProject?: UnityProjectInfo | null;
 }
@@ -575,11 +586,48 @@ function updateBuildButtonsState() {
   byId<HTMLButtonElement>('btnScreenshot').disabled = !hasReadyDevice;
 }
 
+function applyWifiEndpoints(endpoints?: DiscoveredWifiEndpoint[]) {
+  if (!Array.isArray(endpoints) || endpoints.length === 0) return;
+
+  const pairIpEl = byId<HTMLInputElement>('pairIp');
+  const pairPortEl = byId<HTMLInputElement>('pairPort');
+  const connectIpEl = byId<HTMLInputElement>('connectIp');
+  const connectPortEl = byId<HTMLInputElement>('connectPort');
+
+  const pairing = endpoints.find((e) => e.serviceType === '_adb-tls-pairing._tcp');
+  const connect = endpoints.find((e) => e.serviceType === '_adb-tls-connect._tcp');
+
+  if (pairing) {
+    if (!pairIpEl.dataset.userEdited || !pairIpEl.value.trim()) {
+      pairIpEl.value = pairing.ip;
+    }
+    if (!pairPortEl.dataset.userEdited || !pairPortEl.value.trim()) {
+      pairPortEl.value = String(pairing.port);
+    }
+    logActivity(`[Wi-Fi Discovery] Pairing service ready at ${pairing.ip}:${pairing.port}.`, 'info');
+  }
+
+  if (connect) {
+    if (!pairIpEl.dataset.userEdited && !pairIpEl.value.trim()) {
+      pairIpEl.value = connect.ip;
+    }
+    if (!connectIpEl.dataset.userEdited || !connectIpEl.value.trim()) {
+      connectIpEl.value = connect.ip;
+    }
+    if (!connectPortEl.dataset.userEdited || !connectPortEl.value.trim() || connectPortEl.value.trim() === '5555') {
+      connectPortEl.value = String(connect.port);
+    }
+    const label = connect.deviceName ? `${connect.deviceName} ` : '';
+    logActivity(`[Wi-Fi Discovery] Wireless ADB endpoint detected: ${label}${connect.ip}:${connect.port}.`, 'info');
+  }
+}
+
 function applyWindowState(state?: WindowState | null) {
   if (!state) return;
   if (state.environment) renderEnvironment(state.environment);
   if (state.projects) renderProjectsList(state.projects);
   if (state.devices) renderDevices(state.devices);
+  if (state.wifiEndpoints) applyWifiEndpoints(state.wifiEndpoints);
   if (state.currentProject !== undefined) updateHeaderAndBuildControls(state.currentProject);
 }
 
@@ -703,8 +751,12 @@ async function refreshDevices() {
   btn.disabled = true;
   btn.textContent = 'Refreshing...';
   try {
-    const devices = await callServerTool<AndroidDeviceInfo[]>('list_devices', {});
+    const [devices, endpoints] = await Promise.all([
+      callServerTool<AndroidDeviceInfo[]>('list_devices', {}),
+      callServerTool<DiscoveredWifiEndpoint[]>('discover_wifi_devices', {}).catch(() => []),
+    ]);
     renderDevices(devices);
+    applyWifiEndpoints(endpoints);
     logActivity(`[Devices] Detected ${devices.length} device(s).`, 'info');
   } catch (err: any) {
     logActivity(`[Devices Error] ${err.message}`, 'error');
@@ -762,7 +814,7 @@ async function switchUsbToWireless() {
 
 function stopQrPairing() {
   if (qrPollTimer !== null) {
-    window.clearInterval(qrPollTimer);
+    window.clearTimeout(qrPollTimer);
     qrPollTimer = null;
   }
   activeQrSessionId = null;
@@ -784,39 +836,51 @@ async function startQrPairing() {
       expiresInSeconds: number;
     }>('start_qr_pairing', {});
 
-    activeQrSessionId = res.sessionId;
+    const sessionId = res.sessionId;
+    activeQrSessionId = sessionId;
     byId<HTMLImageElement>('qrCodeImg').src = res.qrDataUrl;
     byId('qrStatusText').textContent = 'Scan this QR code on your phone (expires in 2 min)...';
     byId('qrPairBox').classList.remove('hidden');
     logActivity(`[QR Pairing] QR generated (${res.serviceName}). Scan in Wireless debugging → Pair device with QR code.`, 'info');
 
-    qrPollTimer = window.setInterval(async () => {
-      if (!activeQrSessionId) return;
-      try {
-        const poll = await callServerTool<{
-          status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
-          message: string;
-          deviceIp?: string;
-          connectAddress?: string;
-        }>('poll_qr_pairing', { sessionId: activeQrSessionId });
+    const schedulePoll = (delayMs: number) => {
+      if (activeQrSessionId !== sessionId) return;
+      qrPollTimer = window.setTimeout(async () => {
+        if (activeQrSessionId !== sessionId) return;
+        try {
+          const poll = await callServerTool<{
+            status: 'waiting' | 'paired' | 'connected' | 'expired' | 'error';
+            message: string;
+            deviceIp?: string;
+            connectAddress?: string;
+            connectPort?: number;
+          }>('poll_qr_pairing', { sessionId });
 
-        byId('qrStatusText').textContent = poll.message;
+          if (activeQrSessionId !== sessionId) return;
+          byId('qrStatusText').textContent = poll.message;
 
-        if (poll.status === 'connected') {
+          if (poll.status === 'connected') {
+            stopQrPairing();
+            logActivity(`[QR Pairing] ${poll.message}`, 'success');
+            if (poll.deviceIp) byId<HTMLInputElement>('connectIp').value = poll.deviceIp;
+            if (poll.connectPort) byId<HTMLInputElement>('connectPort').value = String(poll.connectPort);
+            await refreshDevices();
+            await showDialog('Wireless Ready!', poll.message);
+          } else if (poll.status === 'expired' || poll.status === 'error') {
+            stopQrPairing();
+            logActivity(`[QR Pairing] ${poll.message}`, 'error');
+            await showDialog('QR Pairing Failed', poll.message);
+          } else {
+            schedulePoll(poll.status === 'paired' ? 600 : 1200);
+          }
+        } catch (err: any) {
           stopQrPairing();
-          logActivity(`[QR Pairing] ${poll.message}`, 'success');
-          if (poll.deviceIp) byId<HTMLInputElement>('connectIp').value = poll.deviceIp;
-          await refreshDevices();
-          await showDialog('Wireless Ready!', poll.message);
-        } else if (poll.status === 'expired' || poll.status === 'error') {
-          stopQrPairing();
-          logActivity(`[QR Pairing] ${poll.message}`, 'error');
+          logActivity(`[QR Pairing Error] ${err.message}`, 'error');
         }
-      } catch (err: any) {
-        stopQrPairing();
-        logActivity(`[QR Pairing Error] ${err.message}`, 'error');
-      }
-    }, 1500);
+      }, delayMs);
+    };
+
+    schedulePoll(1200);
   } catch (err: any) {
     btn.disabled = false;
     logActivity(`[QR Pairing Error] ${err.message}`, 'error');
@@ -824,12 +888,20 @@ async function startQrPairing() {
 }
 
 async function pairDevice() {
-  const ip = byId<HTMLInputElement>('pairIp').value.trim();
-  const port = parseInt(byId<HTMLInputElement>('pairPort').value.trim(), 10);
+  let ip = byId<HTMLInputElement>('pairIp').value.trim();
+  const rawPort = byId<HTMLInputElement>('pairPort').value.trim();
+  let port = parseInt(rawPort, 10);
+  const ipPortMatch = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/);
+  if (ipPortMatch) {
+    ip = ipPortMatch[1];
+    if (!Number.isFinite(port) || port <= 0) {
+      port = parseInt(ipPortMatch[2], 10);
+    }
+  }
   const codeInput = byId<HTMLInputElement>('pairPin');
-  const pairingCode = codeInput.value.trim();
+  const pairingCode = codeInput.value.replace(/[\s-]+/g, '').trim();
 
-  if (!ip || !port || !pairingCode) {
+  if (!ip || !Number.isFinite(port) || port <= 0 || !pairingCode) {
     await showDialog('Missing Pairing Details', 'Please enter Device IP, 5-digit Pairing Port, and 6-digit Code.');
     return;
   }
@@ -839,15 +911,31 @@ async function pairDevice() {
   const btn = byId<HTMLButtonElement>('btnPair');
   btn.disabled = true;
   try {
-    const res = await callServerTool<{ success: boolean; message: string }>('pair_device', { ip, port, pairingCode });
+    const res = await callServerTool<{
+      success: boolean;
+      message: string;
+      ip?: string;
+      connected?: boolean;
+      connectPort?: number;
+      discoveredPairing?: { ip: string; port: number }[];
+    }>('pair_device', { ip, port, pairingCode });
     logActivity(`[Pairing] ${res.message}`, res.success ? 'success' : 'error');
     if (res.success) {
-      byId<HTMLInputElement>('connectIp').value = ip;
-      await showDialog('Pairing Successful', res.message);
+      byId<HTMLInputElement>('connectIp').value = res.ip || ip;
+      if (res.connectPort) {
+        byId<HTMLInputElement>('connectPort').value = String(res.connectPort);
+      }
+      await refreshDevices();
+      await showDialog(res.connected ? 'Paired & Connected!' : 'Pairing Successful', res.message);
     } else {
+      if (res.discoveredPairing && res.discoveredPairing.length > 0) {
+        const live = res.discoveredPairing[0];
+        byId<HTMLInputElement>('pairIp').value = live.ip;
+        byId<HTMLInputElement>('pairPort').value = String(live.port);
+      }
+      await refreshDevices();
       await showDialog('Pairing Failed', res.message);
     }
-    await refreshDevices();
   } catch (err: any) {
     logActivity(`[Pairing Error] ${err.message}`, 'error');
   } finally {
@@ -856,8 +944,13 @@ async function pairDevice() {
 }
 
 async function connectDevice() {
-  const ip = byId<HTMLInputElement>('connectIp').value.trim();
-  const port = parseInt(byId<HTMLInputElement>('connectPort').value.trim() || '5555', 10);
+  let ip = byId<HTMLInputElement>('connectIp').value.trim();
+  let port = parseInt(byId<HTMLInputElement>('connectPort').value.trim() || '5555', 10);
+  const ipPortMatch = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/);
+  if (ipPortMatch) {
+    ip = ipPortMatch[1];
+    port = parseInt(ipPortMatch[2], 10);
+  }
   if (!ip) {
     await showDialog('Missing IP', 'Please enter Device IP.');
     return;
@@ -866,7 +959,10 @@ async function connectDevice() {
   const btn = byId<HTMLButtonElement>('btnConnect');
   btn.disabled = true;
   try {
-    const res = await callServerTool<{ success: boolean; message: string }>('connect_device', { ip, port });
+    const res = await callServerTool<{ success: boolean; message: string; port?: number }>('connect_device', { ip, port });
+    if (res.port) {
+      byId<HTMLInputElement>('connectPort').value = String(res.port);
+    }
     logActivity(`[Connect] ${res.message}`, res.success ? 'success' : 'warn');
     await refreshDevices();
   } catch (err: any) {
@@ -1173,6 +1269,12 @@ function wireEvents() {
   byId('btnReconnectDevice').addEventListener('click', reconnectDevice);
 
   // Wireless
+  for (const id of ['pairIp', 'pairPort', 'connectIp', 'connectPort']) {
+    const input = byId<HTMLInputElement>(id);
+    input.addEventListener('input', () => {
+      input.dataset.userEdited = '1';
+    });
+  }
   byId('btnUsbToWifi').addEventListener('click', switchUsbToWireless);
   byId('btnQrPair').addEventListener('click', startQrPairing);
   byId('btnQrCancel').addEventListener('click', stopQrPairing);

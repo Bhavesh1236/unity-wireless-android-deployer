@@ -231,7 +231,7 @@ export function generateQrDataUrl(text: string): string {
   const codewords = buildCodewords(bytes, version);
   const matrix = placeMatrix(codewords, version);
   const n = matrix.length;
-  const quiet = 2;
+  const quiet = 4;
   const full = n + quiet * 2;
 
   let paths = '';

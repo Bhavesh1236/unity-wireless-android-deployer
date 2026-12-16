@@ -63,9 +63,10 @@ export async function buildAnyProject(ctx, options) {
     throw new Error(`Project '${options.projectPath}' is neither a valid Unity project (Assets/ missing) nor a recognized Android Gradle / Flutter project.`);
 }
 export async function getWindowState(ctx, projectPath) {
-    const [projects, devices] = await Promise.all([
+    const [projects, devices, wifiEndpoints] = await Promise.all([
         listAllProjects(ctx),
         ctx.adbService.listDevices().catch(() => []),
+        ctx.adbService.discoverMdnsServices().catch(() => []),
     ]);
     let currentProject = projectPath ? await inspectAnyProject(ctx, projectPath) : null;
     if (!currentProject && projects.length > 0) {
@@ -75,6 +76,7 @@ export async function getWindowState(ctx, projectPath) {
     return {
         environment,
         devices,
+        wifiEndpoints,
         projects,
         currentProject,
     };
@@ -96,6 +98,8 @@ export async function executeTool(ctx, name, args = {}) {
         }
         case 'list_devices':
             return await ctx.adbService.listDevices();
+        case 'discover_wifi_devices':
+            return await ctx.adbService.discoverMdnsServices();
         case 'usb_to_wireless':
             return await ctx.adbService.usbToWireless(args.timeoutSeconds || 15);
         case 'pair_device':
