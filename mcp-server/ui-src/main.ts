@@ -108,6 +108,7 @@ let currentProjectInfo: UnityProjectInfo | null = null;
 let currentEnvInfo: EnvironmentInfo | null = null;
 let selectedDevice: AndroidDeviceInfo | null = null;
 let activeConsoleTab: 'activity' | 'logcat' = 'activity';
+let copyResetTimer: number | null = null;
 let modalResolve: ((confirmed: boolean) => void) | null = null;
 let qrPollTimer: number | null = null;
 let activeQrSessionId: string | null = null;
@@ -148,6 +149,43 @@ function appendLog(containerId: 'activityOutput' | 'logcatOutput', text: string,
 
 function logActivity(text: string, type: LogSeverity = 'normal') {
   appendLog('activityOutput', text, type);
+}
+
+function getConsoleText(containerId: 'activityOutput' | 'logcatOutput'): string {
+  const container = byId(containerId);
+  const lines = Array.from(container.querySelectorAll('.log-line')).map((line) =>
+    Array.from(line.children)
+      .map((child) => child.textContent ?? '')
+      .join(' ')
+      .trim()
+  );
+  const joined = lines.filter(Boolean).join('\n');
+  return (joined || (container.textContent ?? '')).trim();
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback for restricted webview/iframe clipboard contexts
+    }
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return ok;
 }
 
 function showDialog(title: string, message: string, confirmMode = false, confirmLabel = 'OK'): Promise<boolean> {
@@ -1160,6 +1198,29 @@ function wireEvents() {
   // Console & Logcat
   byId('tabActivityLog').addEventListener('click', () => switchConsoleTab('activity'));
   byId('tabDeviceLogcat').addEventListener('click', () => switchConsoleTab('logcat'));
+  byId('btnCopyConsole').addEventListener('click', async () => {
+    const containerId = activeConsoleTab === 'activity' ? 'activityOutput' : 'logcatOutput';
+    const text = getConsoleText(containerId);
+    if (!text) {
+      setStatus('No log output to copy.', 'warn');
+      return;
+    }
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      const btn = byId<HTMLButtonElement>('btnCopyConsole');
+      btn.textContent = 'Copied';
+      if (copyResetTimer !== null) {
+        window.clearTimeout(copyResetTimer);
+      }
+      copyResetTimer = window.setTimeout(() => {
+        btn.textContent = 'Copy';
+        copyResetTimer = null;
+      }, 1500);
+      setStatus(`Copied ${activeConsoleTab === 'activity' ? 'activity log' : 'device logcat'} to clipboard.`, 'ready');
+    } else {
+      setStatus('Failed to copy log to clipboard.', 'error');
+    }
+  });
   byId('btnClearConsole').addEventListener('click', () => {
     byId(activeConsoleTab === 'activity' ? 'activityOutput' : 'logcatOutput').innerHTML = '';
   });

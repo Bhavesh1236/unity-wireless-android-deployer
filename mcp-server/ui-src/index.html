@@ -273,11 +273,14 @@
                 <span class="foldout-arrow">▾</span>
                 <span class="foldout-title">5. Activity Log &amp; Command Output</span>
               </button>
-              <div class="console-tabs" role="tablist">
-                <button id="tabActivityLog" class="seg-btn active" type="button" role="tab" aria-selected="true">Activity Log</button>
-                <button id="tabDeviceLogcat" class="seg-btn" type="button" role="tab" aria-selected="false">Device Logcat</button>
+              <div class="console-actions">
+                <div class="console-tabs" role="tablist">
+                  <button id="tabActivityLog" class="seg-btn active" type="button" role="tab" aria-selected="true">Activity Log</button>
+                  <button id="tabDeviceLogcat" class="seg-btn" type="button" role="tab" aria-selected="false">Device Logcat</button>
+                </div>
+                <button id="btnCopyConsole" class="unity-btn compact" type="button" title="Copy visible log to clipboard">Copy</button>
+                <button id="btnClearConsole" class="unity-btn compact" type="button">Clear</button>
               </div>
-              <button id="btnClearConsole" class="unity-btn compact" type="button">Clear</button>
             </div>
 
             <div class="unity-section-body console-body" id="body-console">

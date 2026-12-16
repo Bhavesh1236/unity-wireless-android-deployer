@@ -239,6 +239,7 @@ html, body {
 .unity-foldout-hdr-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding-right: 6px;
   border-bottom: 1px solid var(--u-border-soft);
@@ -305,6 +306,7 @@ html, body {
   border-radius: 3px;
   padding: 7px 8px;
   margin-bottom: 2px;
+  min-width: 0;
 }
 
 .mb-0 {
@@ -418,8 +420,9 @@ html, body {
 
 /* Unity Buttons */
 .unity-btn {
-  height: 24px;
-  padding: 0 10px;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 3px 10px;
   background: var(--u-btn);
   color: var(--u-text-bright);
   border: 1px solid var(--u-btn-border);
@@ -428,12 +431,15 @@ html, body {
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .unity-btn:hover:not(:disabled) {
@@ -450,13 +456,15 @@ html, body {
 }
 
 .unity-btn.compact {
-  height: 22px;
-  padding: 0 8px;
+  min-height: 22px;
+  padding: 2px 8px;
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .unity-btn.tall {
-  height: 29px;
+  min-height: 29px;
+  padding: 5px 10px;
   font-size: 12px;
 }
 
@@ -509,7 +517,7 @@ html, body {
 }
 
 .action-row.two-col {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .action-row.four-col {
@@ -630,6 +638,13 @@ html, body {
 }
 
 /* Console Section */
+.console-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+
 .console-tabs {
   display: inline-flex;
   background: var(--u-input);

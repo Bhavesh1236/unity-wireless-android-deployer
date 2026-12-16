@@ -446,7 +446,8 @@ namespace UniversalWirelessDeployment
                     EditorGUILayout.LabelField("Plug your phone in via USB for 3 seconds, click this button, then unplug the cable!", EditorStyles.miniLabel);
 
                     GUI.enabled = _isSdkValid;
-                    if (GUILayout.Button("⚡ Convert Connected USB Phone to Wireless (Port 5555)", GUILayout.Height(28)))
+                    var wrapBtnStyle = new GUIStyle(GUI.skin.button) { wordWrap = true };
+                    if (GUILayout.Button("⚡ Convert Connected USB Phone to Wireless (Port 5555)", wrapBtnStyle, GUILayout.MinHeight(28)))
                     {
                         EditorApplication.delayCall += SwitchUsbToWireless;
                     }
@@ -637,6 +638,18 @@ namespace UniversalWirelessDeployment
             {
                 EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField("5. Activity Log & Command Output", EditorStyles.boldLabel);
+                if (GUILayout.Button("Copy Log", GUILayout.Width(80)))
+                {
+                    if (_consoleLog.Length > 0)
+                    {
+                        EditorGUIUtility.systemCopyBuffer = _consoleLog.ToString();
+                        ShowNotification(new GUIContent("Log copied to clipboard"));
+                    }
+                    else
+                    {
+                        ShowNotification(new GUIContent("Log is empty"));
+                    }
+                }
                 if (GUILayout.Button("Clear Log", GUILayout.Width(80)))
                 {
                     _consoleLog.Clear();
